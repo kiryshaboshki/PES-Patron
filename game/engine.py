@@ -1,10 +1,12 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import random
 from typing import Literal
 
 from game.config import (
+    CHAIN_BLAST_DAMAGE,
     DIFFICULTIES,
     Difficulty,
+    DRONE_DAMAGE,
     MAX_HP,
     MINE_DAMAGE,
     SAFE_TILES_FOR_HEAL,
@@ -14,9 +16,20 @@ from game.grid import MineGrid
 
 @dataclass
 class GameEvent:
-    kind: str  # "explosion", "chain_explosion", "heal", "bone", "drone_hit", "drone_mine", "win", "lose"
+    kind: str  # "explosion", "chain_explosion", "heal", "bone", "drone_hit", "drone_mine", "drone_blast", "win", "lose"
     pos: tuple[int, int]
     text: str = ""
+
+
+@dataclass
+class Drone:
+    row: int
+    col: int
+    next_dir: tuple[int, int] = (0, 0)
+
+    @property
+    def pos(self) -> tuple[int, int]:
+        return (self.row, self.col)
 
 
 class GameEngine:
@@ -47,9 +60,12 @@ class GameEngine:
         self.turn: int = 0
         self.safe_streak: int = 0
         self.mines_defused: int = 0
+        self.drones_destroyed: int = 0
         self.status: Literal["playing", "won", "lost"] = "playing"
         self.events: list[GameEvent] = []
         self.facing: tuple[int, int] = (0, 1)
+        self.drones: list[Drone] = []
+        self.pending_drone_spawn: tuple[int, int] | None = None
 
     def toggle_flag(self, r: int, c: int) -> bool:
         if self.status != "playing" or not self.grid.in_bounds(r, c):
@@ -71,7 +87,7 @@ class GameEngine:
         return self.grid.in_bounds(nr, nc)
 
     def step(self, dr: int, dc: int) -> bool:
-        """Выполняет один ход Патрона (шаг на соседнюю клетку или (0, 0) — пропуск)."""
+        """Выполняет один ход: шаг Патрона -> цепная реакция -> FPV-дроны."""
         if not self.can_step(dr, dc):
             return False
 
@@ -79,6 +95,14 @@ class GameEngine:
         self.turn += 1
         if (dr, dc) != (0, 0):
             self.facing = (dr, dc)
+
+        # Фиксируем мины, активированные на прошлом ходу (взорвутся в этом ходу)
+        previously_primed = [
+            (r, c)
+            for r in range(self.grid.rows)
+            for c in range(self.grid.cols)
+            if self.grid.get(r, c).primed and self.grid.get(r, c).is_active_mine
+        ]
 
         nr, nc = self.patron_pos[0] + dr, self.patron_pos[1] + dc
         self.patron_pos = (nr, nc)
@@ -98,6 +122,8 @@ class GameEngine:
                 self.events.append(GameEvent("bone", (nr, nc), "+100 Очков!"))
 
         if cell.is_active_mine:
+            if (nr, nc) in previously_primed:
+                previously_primed.remove((nr, nc))
             self._detonate_mine_at(nr, nc, by_patron=True)
         elif not was_revealed:
             self.safe_streak += 1
@@ -108,10 +134,27 @@ class GameEngine:
                     self.hp += 1
                     self.events.append(GameEvent("heal", (nr, nc), "+1 Броня!"))
 
+        # Цепная реакция мин, активированных на прошлом ходу
+        self._resolve_chain_reactions(previously_primed)
+
+        # Движение и спавн FPV-дронов
+        self._update_drones()
+
         self._check_end_state()
         return True
 
-    def _detonate_mine_at(self, r: int, c: int, by_patron: bool) -> None:
+    def _prime_neighbors(self, r: int, c: int) -> None:
+        for neighbor in self.grid.neighbors(r, c):
+            if neighbor.is_active_mine and not neighbor.primed:
+                neighbor.primed = True
+
+    def _detonate_mine_at(
+        self,
+        r: int,
+        c: int,
+        by_patron: bool = False,
+        reason: str = "explosion",
+    ) -> None:
         cell = self.grid.get(r, c)
         if not cell.is_active_mine:
             return
@@ -126,6 +169,114 @@ class GameEngine:
             self.hp -= MINE_DAMAGE
             self.score += 100
             self.events.append(GameEvent("explosion", (r, c), "БАБАХ! -1 HP"))
+        elif reason == "chain":
+            self.score += 150
+            self.events.append(GameEvent("chain_explosion", (r, c), "ЦЕПНАЯ! +150"))
+        elif reason == "drone":
+            self.score += 250
+            self.events.append(GameEvent("drone_mine", (r, c), "FPV -> МИНА! +250"))
+
+        self._prime_neighbors(r, c)
+
+    def _resolve_chain_reactions(self, primed_coords: list[tuple[int, int]]) -> None:
+        patron_hit_by_chain = False
+        for pr, pc in primed_coords:
+            if not self.grid.get(pr, pc).is_active_mine:
+                continue
+            self._detonate_mine_at(pr, pc, by_patron=False, reason="chain")
+
+            if (
+                not patron_hit_by_chain
+                and max(abs(self.patron_pos[0] - pr), abs(self.patron_pos[1] - pc)) <= 1
+            ):
+                patron_hit_by_chain = True
+                self.hp -= CHAIN_BLAST_DAMAGE
+                self.events.append(
+                    GameEvent("explosion", self.patron_pos, "Ударная волна! -1 HP")
+                )
+
+            # Взрывная волна сбивает дронов в радиусе 3x3
+            surviving_drones: list[Drone] = []
+            for drone in self.drones:
+                if max(abs(drone.row - pr), abs(drone.col - pc)) <= 1:
+                    self.drones_destroyed += 1
+                    self.score += 200
+                    self.events.append(
+                        GameEvent("drone_blast", drone.pos, "Дрон сбит волной! +200")
+                    )
+                else:
+                    surviving_drones.append(drone)
+            self.drones = surviving_drones
+
+    def _compute_drone_step(self, drone: Drone) -> tuple[int, int]:
+        dr = self.patron_pos[0] - drone.row
+        dc = self.patron_pos[1] - drone.col
+        if dr == 0 and dc == 0:
+            return (0, 0)
+        if abs(dr) >= abs(dc):
+            return (1 if dr > 0 else -1, 0)
+        return (0, 1 if dc > 0 else -1)
+
+    def _update_drones(self) -> None:
+        surviving: list[Drone] = []
+        for drone in self.drones:
+            step_r, step_c = self._compute_drone_step(drone)
+            drone.row += step_r
+            drone.col += step_c
+
+            cell = self.grid.get(drone.row, drone.col)
+            if cell.is_active_mine:
+                self.drones_destroyed += 1
+                self._detonate_mine_at(drone.row, drone.col, by_patron=False, reason="drone")
+                continue
+
+            if drone.pos == self.patron_pos:
+                self.hp -= DRONE_DAMAGE
+                self.drones_destroyed += 1
+                self.events.append(
+                    GameEvent("drone_hit", self.patron_pos, f"FPV-дрон! -{DRONE_DAMAGE} HP")
+                )
+                continue
+
+            drone.next_dir = self._compute_drone_step(drone)
+            surviving.append(drone)
+
+        self.drones = surviving
+
+        # Спавн нового дрона, если на прошлом ходу было предупреждение
+        if self.pending_drone_spawn is not None:
+            sr, sc = self.pending_drone_spawn
+            self.pending_drone_spawn = None
+            new_drone = Drone(sr, sc)
+            new_drone.next_dir = self._compute_drone_step(new_drone)
+            if self.grid.get(sr, sc).is_active_mine:
+                self.drones_destroyed += 1
+                self._detonate_mine_at(sr, sc, by_patron=False, reason="drone")
+            elif (sr, sc) == self.patron_pos:
+                self.hp -= DRONE_DAMAGE
+                self.drones_destroyed += 1
+                self.events.append(
+                    GameEvent("drone_hit", self.patron_pos, f"FPV-дрон! -{DRONE_DAMAGE} HP")
+                )
+            else:
+                self.drones.append(new_drone)
+
+        # Предупреждение о следующем дроне за 1 ход до появления
+        interval = self.difficulty.drone_interval
+        if interval > 0 and self.turn % interval == interval - 1 and self.grid.remaining_mines > 0:
+            self.pending_drone_spawn = self._pick_edge_spawn()
+
+    def _pick_edge_spawn(self) -> tuple[int, int]:
+        edges: list[tuple[int, int]] = []
+        for r in range(self.grid.rows):
+            for c in range(self.grid.cols):
+                if r in (0, self.grid.rows - 1) or c in (0, self.grid.cols - 1):
+                    dist = abs(r - self.patron_pos[0]) + abs(c - self.patron_pos[1])
+                    if dist >= 4:
+                        edges.append((r, c))
+        if not edges:
+            return (0, 0)
+        return self.rng.choice(edges)
 
     def _check_end_state(self) -> None:
         if self.hp <= 0:
