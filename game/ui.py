@@ -50,7 +50,8 @@ class PatronGameApp:
         self.root = tk.Tk()
         self.root.title("Пёс Патрон: Сапёр Наоборот")
         self.root.configure(bg="#1a201c")
-        self.root.resizable(False, False)
+        self.root.resizable(True, True)
+        self.root.minsize(560, 520)
 
         self.difficulty_key = "normal"
         self.engine = GameEngine(self.difficulty_key)
@@ -63,6 +64,8 @@ class PatronGameApp:
         self.soot_turns = 0
         self.shake_frames = 0
         self.blink_phase = False
+        self.is_fullscreen = False
+        self._resize_job: str | None = None
         self._drone_resume_job: str | None = None
 
         self._build_ui()
@@ -130,6 +133,35 @@ class PatronGameApp:
 
         tk.Button(
             btn_frame,
+            text="? Обучалка",
+            command=self._show_tutorial,
+            bg="#4d7c0f",
+            fg="#ffffff",
+            activebackground="#65a30d",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        ).pack(side=tk.LEFT, padx=(6, 0))
+
+        self.fs_btn = tk.Button(
+            btn_frame,
+            text="[ ] Экран",
+            command=self._toggle_fullscreen,
+            bg="#364239",
+            fg="#f3f4f6",
+            activebackground="#4c5c50",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.fs_btn.pack(side=tk.LEFT, padx=(4, 0))
+
+        tk.Button(
+            btn_frame,
             text="Рестарт (R)",
             command=lambda: self.new_game(self.difficulty_key),
             bg="#9a3412",
@@ -142,16 +174,19 @@ class PatronGameApp:
             pady=3,
         ).pack(side=tk.LEFT, padx=(6, 0))
 
-        # Игровое поле
+        # Контейнер игрового поля (центрирует поле при растягивании окна)
+        self.board_container = tk.Frame(self.root, bg="#1a201c")
+        self.board_container.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
+
         self.canvas = tk.Canvas(
-            self.root,
+            self.board_container,
             width=self.engine.grid.cols * self.tile_size,
             height=self.engine.grid.rows * self.tile_size,
             bg="#1a201c",
             highlightthickness=2,
             highlightbackground="#364239",
         )
-        self.canvas.pack(padx=12, pady=8)
+        self.canvas.pack(expand=True)
 
         # Нижняя подсказка
         self.hint_var = tk.StringVar(
@@ -168,9 +203,113 @@ class PatronGameApp:
 
     def _bind_events(self) -> None:
         self.root.bind_all("<KeyPress>", self._on_key_press)
+        self.board_container.bind("<Configure>", self._on_container_resize)
         self.canvas.bind("<Button-1>", self._on_left_click)
         self.canvas.bind("<Button-3>", self._on_right_click)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _on_container_resize(self, _event: tk.Event) -> None:
+        if self._resize_job is not None:
+            self.root.after_cancel(self._resize_job)
+        self._resize_job = self.root.after(60, self._apply_resize)
+
+    def _apply_resize(self) -> None:
+        self._resize_job = None
+        w = self.board_container.winfo_width()
+        h = self.board_container.winfo_height()
+        if w < 100 or h < 100:
+            return
+        new_ts = max(32, min((w - 8) // self.engine.grid.cols, (h - 8) // self.engine.grid.rows))
+        if abs(new_ts - self.tile_size) >= 2:
+            self.tile_size = new_ts
+            self.sprites = SpriteBank(self.tile_size)
+            self.canvas.config(
+                width=self.engine.grid.cols * self.tile_size,
+                height=self.engine.grid.rows * self.tile_size,
+            )
+            self._render()
+
+    def _toggle_fullscreen(self) -> None:
+        self.is_fullscreen = not self.is_fullscreen
+        self.root.attributes("-fullscreen", self.is_fullscreen)
+        self.fs_btn.config(text="Окно (F11)" if self.is_fullscreen else "[ ] Экран")
+        self.root.after(80, self._apply_resize)
+
+    def _show_tutorial(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("Обучалка — Пёс Патрон: Сапёр Наоборот")
+        win.configure(bg="#1a201c")
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        c = tk.Canvas(win, width=540, height=430, bg="#1a201c", highlightthickness=0)
+        c.pack(padx=12, pady=12)
+
+        c.create_text(
+            270, 22,
+            text="КАК ИГРАТЬ: САПЁР НАОБОРОТ",
+            fill="#fde047", font=("Segoe UI", 14, "bold")
+        )
+
+        # Используем текущие спрайты (держим ссылки на win, чтобы не собрались GC)
+        win._refs = []  # type: ignore[attr-defined]
+        tut_sprites = SpriteBank(48)
+        win._refs.append(tut_sprites)
+
+        rows = [
+            (
+                tut_sprites.patron_right,
+                "ЦЕЛЬ: ПОДОРВАТЬ ВСЕ МИНЫ И ВЫЖИТЬ",
+                "Бегай по полю (WASD / Стрелки / ЛКМ) и наступай на мины.\nКаждая мина снимает 1 HP жилета, но приближает победу!",
+                "#f3f4f6",
+            ),
+            (
+                tut_sprites.vest_full,
+                "ЦИФРЫ И ОТХИЛ (+1 HP)",
+                "Цифра на клетке (и в углу под Патроном) = сколько мин вокруг.\nКаждые 5 новых безопасных клеток чинят +1 HP жилета!",
+                "#86efac",
+            ),
+            (
+                tut_sprites.bone,
+                "КОСТОЧКИ И ФЛАЖКИ",
+                "Косточка на поле даёт +1 HP и бонус очков.\nПКМ по закрытой клетке — поставить флажок для памяти.",
+                "#fef08a",
+            ),
+            (
+                tut_sprites.mine_primed,
+                "ЦЕПНАЯ РЕАКЦИЯ (1 ХОД)",
+                "Соседние мины мигают красным и взрываются через 1 ход!\nУспей отбежать от волны 3×3, иначе снесёт 1 HP.",
+                "#fca5a5",
+            ),
+            (
+                tut_sprites.drone,
+                "FPV-ДРОНЫ С ВЗРЫВЧАТКОЙ",
+                "Летят к Патрону (попадание = -2 HP). Заманить дрон на мину —\nон взорвёт её БЕСПЛАТНО и даст +250 очков!",
+                "#93c5fd",
+            ),
+        ]
+
+        y = 62
+        for img, title, desc, color in rows:
+            c.create_rectangle(10, y - 10, 530, y + 54, fill="#232b26", outline="#364239", width=1)
+            c.create_image(44, y + 22, image=img)
+            c.create_text(82, y + 6, text=title, fill=color, anchor="w", font=("Segoe UI", 10, "bold"))
+            c.create_text(82, y + 32, text=desc, fill="#d1d5db", anchor="w", font=("Segoe UI", 9))
+            y += 70
+
+        tk.Label(
+            win,
+            text="B — гавкнуть  |  Пробел — ждать ход  |  M — звук  |  F11 — весь экран  |  R — рестарт",
+            fg="#9ca3af", bg="#1a201c", font=("Segoe UI", 9)
+        ).pack(pady=(0, 6))
+
+        tk.Button(
+            win,
+            text="Погнали разминировать!",
+            command=win.destroy,
+            bg="#4d7c0f", fg="#ffffff", activebackground="#65a30d",
+            relief=tk.FLAT, font=("Segoe UI", 10, "bold"), padx=16, pady=5
+        ).pack(pady=(0, 12))
 
     def _on_close(self) -> None:
         if self.audio is not None:
@@ -203,6 +342,13 @@ class PatronGameApp:
             self.new_game("normal")
         elif kc == 51 or ks == "3":
             self.new_game("hard")
+        elif kc == 122 or ks == "f11":
+            self._toggle_fullscreen()
+        elif kc == 27 or ks == "escape":
+            if self.is_fullscreen:
+                self._toggle_fullscreen()
+        elif kc in (112, 72) or ks in ("f1", "h", "cyrillic_er"):
+            self._show_tutorial()
 
     def _sync_drone_sound(self) -> None:
         self._drone_resume_job = None
@@ -263,6 +409,7 @@ class PatronGameApp:
             height=self.engine.grid.rows * self.tile_size,
         )
         self.root.focus_force()
+        self._apply_resize()
         self._render()
 
     def _on_left_click(self, event: tk.Event) -> None:
