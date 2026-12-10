@@ -35,6 +35,13 @@ class BlastRing:
         self.max_ttl = ttl
 
 
+class BoomClip:
+    def __init__(self, x: float, y: float) -> None:
+        self.x = x
+        self.y = y
+        self.frame_idx = 0
+
+
 class PatronGameApp:
     """Графический интерфейс игры на Tkinter + Canvas."""
 
@@ -52,6 +59,7 @@ class PatronGameApp:
 
         self.effects: list[FloatingEffect] = []
         self.blasts: list[BlastRing] = []
+        self.boom_clips: list[BoomClip] = []
         self.soot_turns = 0
         self.shake_frames = 0
         self.blink_phase = False
@@ -179,6 +187,7 @@ class PatronGameApp:
         self.sprites = SpriteBank(self.tile_size)
         self.effects.clear()
         self.blasts.clear()
+        self.boom_clips.clear()
         self.soot_turns = 0
         self.shake_frames = 0
         self.canvas.config(
@@ -216,6 +225,12 @@ class PatronGameApp:
             if ev.kind in ("explosion", "chain_explosion", "drone_hit", "drone_mine", "drone_blast"):
                 ring_color = "#fb923c" if ev.kind == "chain_explosion" else "#ef4444"
                 self.blasts.append(BlastRing(cx, cy, self.tile_size * 1.6, ring_color, ttl=14))
+                if self.sprites.boom_frames:
+                    w = self.engine.grid.cols * self.tile_size
+                    h = self.engine.grid.rows * self.tile_size
+                    bx = max(112, min(w - 112, cx))
+                    by = max(64, min(h - 64, cy))
+                    self.boom_clips.append(BoomClip(bx, by))
                 color = "#fca5a5"
                 self.shake_frames = 6
                 if ev.kind in ("explosion", "drone_hit"):
@@ -249,7 +264,7 @@ class PatronGameApp:
 
     def _tick_animations(self) -> None:
         self.blink_phase = not self.blink_phase
-        dirty = bool(self.effects or self.blasts or self.shake_frames > 0)
+        dirty = bool(self.effects or self.blasts or self.boom_clips or self.shake_frames > 0)
         if self.shake_frames > 0:
             self.shake_frames -= 1
         has_primed = any(
@@ -269,9 +284,15 @@ class PatronGameApp:
             b.ttl -= 1
         self.blasts = [b for b in self.blasts if b.ttl > 0]
 
+        for clip in self.boom_clips:
+            clip.frame_idx += 1
+        self.boom_clips = [
+            c for c in self.boom_clips if c.frame_idx < len(self.sprites.boom_frames)
+        ]
+
         if dirty:
             self._render()
-        self.root.after(90, self._tick_animations)
+        self.root.after(65, self._tick_animations)
 
     def _render(self) -> None:
         # HUD
@@ -390,6 +411,14 @@ class PatronGameApp:
                 b.x - inner_r, b.y - inner_r, b.x + inner_r, b.y + inner_r,
                 outline="#fde047", width=2
             )
+
+        # Видео-вставка жёсткого взрыва
+        for clip in self.boom_clips:
+            if clip.frame_idx < len(self.sprites.boom_frames):
+                self.canvas.create_image(
+                    clip.x, clip.y,
+                    image=self.sprites.boom_frames[clip.frame_idx]
+                )
 
         if self.shake_frames > 0:
             dx = (-5 if self.shake_frames % 2 == 0 else 5)

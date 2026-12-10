@@ -1,6 +1,6 @@
 from pathlib import Path
 import sys
-from PIL import Image, ImageDraw, ImageEnhance, ImageTk
+from PIL import Image, ImageDraw, ImageEnhance, ImageSequence, ImageTk
 
 
 def _resource_path(rel_path: str) -> Path:
@@ -131,3 +131,14 @@ class SpriteBank:
         self.bone = _scale_smooth(_draw_bone_hd(), small_px)
         self.vest_full = _scale_smooth(_draw_vest_hd(full=True), 28)
         self.vest_empty = _scale_smooth(_draw_vest_hd(full=False), 28)
+        self.boom_frames: list[ImageTk.PhotoImage] = self._load_boom_frames()
+
+    def _load_boom_frames(self) -> list[ImageTk.PhotoImage]:
+        gif_path = _resource_path("assets/boom.gif")
+        if not gif_path.exists():
+            return []
+        frames: list[ImageTk.PhotoImage] = []
+        with Image.open(gif_path) as im:
+            for frame in ImageSequence.Iterator(im):
+                frames.append(ImageTk.PhotoImage(frame.convert("RGBA")))
+        return frames
