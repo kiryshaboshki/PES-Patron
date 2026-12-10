@@ -545,9 +545,10 @@ class PatronGameApp:
             if ev.text:
                 self.effects.append(FloatingEffect(cx, cy - 10, ev.text, color))
 
-            if self.audio is not None and not sound_played:
-                delay_ms = self.audio.play_event(ev.kind)
-                sound_played = True
+            if self.audio is not None:
+                if not sound_played or ev.kind in ("lose", "win", "combo"):
+                    self.audio.play_event(ev.kind)
+                    sound_played = True
 
         if self.audio is not None and not sound_played:
             has_primed = any(
