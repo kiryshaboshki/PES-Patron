@@ -10,6 +10,8 @@ def main() -> int:
         "PyInstaller",
         "--onefile",
         "--windowed",
+        "--add-data",
+        "assets;assets",
         "--name",
         "PatronMinesweeper",
         "main.py",

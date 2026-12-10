@@ -1,157 +1,133 @@
-from PIL import Image, ImageDraw, ImageTk
+from pathlib import Path
+import sys
+from PIL import Image, ImageDraw, ImageEnhance, ImageTk
 
 
-def _make_pixel_image(size: int = 16) -> tuple[Image.Image, ImageDraw.ImageDraw]:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    return img, ImageDraw.Draw(img)
+def _resource_path(rel_path: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / rel_path
 
 
-def _scale(img: Image.Image, target_px: int) -> ImageTk.PhotoImage:
-    resized = img.resize((target_px, target_px), Image.Resampling.NEAREST)
+def _load_patron_png() -> Image.Image:
+    png_path = _resource_path("assets/patron.png")
+    if png_path.exists():
+        return Image.open(png_path).convert("RGBA")
+    # Резервная заглушка, если файл не найден
+    img = Image.new("RGBA", (64, 64), (250, 248, 240, 255))
+    return img
+
+
+def _make_soot_variant(img: Image.Image) -> Image.Image:
+    darkened = ImageEnhance.Brightness(img).enhance(0.55)
+    return darkened
+
+
+def _scale_smooth(img: Image.Image, target_px: int) -> ImageTk.PhotoImage:
+    resized = img.resize((target_px, target_px), Image.Resampling.LANCZOS)
     return ImageTk.PhotoImage(resized)
 
 
-def _draw_patron_base(soot: bool = False) -> Image.Image:
-    """16x16 пиксель-арт Пса Патрона в тактической разгрузке."""
-    img, d = _make_pixel_image(16)
-    white = (225, 220, 210, 255) if soot else (250, 248, 242, 255)
-    ginger = (120, 75, 45, 255) if soot else (196, 114, 48, 255)
-    dark_ginger = (90, 55, 32, 255) if soot else (150, 82, 32, 255)
-    vest = (62, 78, 52, 255)
-    vest_trim = (88, 108, 72, 255)
-    black = (25, 25, 28, 255)
-    blue = (45, 115, 210, 255)
-    yellow = (240, 205, 50, 255)
+def _draw_drone_hd() -> Image.Image:
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
 
-    # Хвостик (слева)
-    d.rectangle([1, 7, 2, 9], fill=white)
-    d.point((1, 7), fill=ginger)
+    # Полупрозрачные круги вращающихся пропеллеров
+    rotor_fill = (200, 215, 230, 120)
+    rotor_rim = (230, 240, 250, 220)
+    for cx, cy in ((14, 14), (50, 14), (14, 46), (50, 46)):
+        d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=rotor_fill, outline=rotor_rim, width=2)
+        d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=(40, 45, 50, 255))
 
-    # Тело + лапки
-    d.rectangle([3, 8, 10, 12], fill=white)
-    d.rectangle([4, 12, 5, 14], fill=white)  # задняя лапа
-    d.rectangle([9, 12, 10, 14], fill=white)  # передняя лапа
+    # Карбоновая Х-рама
+    d.line([14, 14, 50, 46], fill=(45, 50, 56, 255), width=5)
+    d.line([50, 14, 14, 46], fill=(45, 50, 56, 255), width=5)
 
-    # Тактический жилет (хаки) + шеврон
-    d.rectangle([4, 8, 9, 11], fill=vest)
-    d.line([4, 8, 9, 8], fill=vest_trim)
-    d.point((6, 9), fill=blue)
-    d.point((6, 10), fill=yellow)
+    # Корпус и FPV-камера
+    d.rounded_rectangle([22, 20, 42, 38], radius=5, fill=(35, 40, 46, 255), outline=(110, 120, 130, 255), width=2)
+    d.ellipse([27, 23, 37, 33], fill=(56, 189, 248, 255), outline=(224, 242, 254, 255), width=2)
 
-    # Голова джек-рассела
-    d.rectangle([8, 3, 13, 8], fill=white)
-    # Рыжие пятна на голове и ухо
-    d.rectangle([8, 3, 11, 5], fill=ginger)
-    d.rectangle([7, 4, 8, 6], fill=dark_ginger)  # ухо
-    # Мордочка, глаз и нос
-    d.rectangle([13, 5, 14, 7], fill=white)
-    d.point((14, 5), fill=black)  # нос
-    d.point((11, 5), fill=black)  # глаз
-
-    if soot:
-        # Закопчённые пятна после взрыва
-        d.point((5, 10), fill=black)
-        d.point((10, 4), fill=black)
-
+    # Боевой заряд снизу
+    d.rounded_rectangle([21, 38, 43, 56], radius=4, fill=(185, 28, 28, 255), outline=(252, 165, 165, 255), width=2)
+    d.rectangle([28, 43, 36, 51], fill=(250, 204, 21, 255))
     return img
 
 
-def _draw_drone() -> Image.Image:
-    """16x16 пиксель-арт FPV-дрона с зарядом."""
-    img, d = _make_pixel_image(16)
-    frame = (55, 60, 66, 255)
-    rotor = (180, 190, 200, 255)
-    red = (225, 45, 45, 255)
-    orange = (245, 150, 40, 255)
-    lens = (70, 200, 240, 255)
+def _draw_mine_hd(primed: bool = False) -> Image.Image:
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
 
-    # Пропеллеры по углам
-    d.line([1, 3, 5, 3], fill=rotor)
-    d.line([10, 3, 14, 3], fill=rotor)
-    d.line([1, 11, 5, 11], fill=rotor)
-    d.line([10, 11, 14, 11], fill=rotor)
+    body = (185, 35, 35, 255) if primed else (62, 68, 64, 255)
+    rim = (253, 224, 71, 255) if primed else (115, 125, 118, 255)
+    core = (254, 240, 138, 255) if primed else (220, 38, 38, 255)
 
-    # Лучи рамы
-    d.line([3, 4, 12, 10], fill=frame)
-    d.line([12, 4, 3, 10], fill=frame)
-
-    # Корпус и камера
-    d.rectangle([6, 5, 9, 9], fill=frame)
-    d.rectangle([7, 6, 8, 7], fill=lens)
-
-    # Подвесной заряд взрывчатки
-    d.rectangle([6, 10, 9, 13], fill=red)
-    d.point((7, 11), fill=orange)
+    d.ellipse([8, 12, 56, 56], fill=body, outline=rim, width=3)
+    d.ellipse([16, 20, 48, 48], fill=(45, 50, 48, 255) if not primed else (220, 38, 38, 255), outline=rim, width=2)
+    d.rounded_rectangle([24, 6, 40, 16], radius=3, fill=rim)
+    d.ellipse([26, 28, 38, 40], fill=core)
     return img
 
 
-def _draw_mine(primed: bool = False) -> Image.Image:
-    img, d = _make_pixel_image(16)
-    body = (205, 45, 40, 255) if primed else (65, 70, 72, 255)
-    rim = (255, 185, 60, 255) if primed else (105, 110, 112, 255)
-    core = (255, 235, 120, 255) if primed else (210, 50, 50, 255)
-
-    d.ellipse([3, 4, 12, 13], fill=body, outline=rim)
-    d.rectangle([6, 2, 9, 4], fill=rim)
-    d.rectangle([6, 7, 9, 10], fill=core)
+def _draw_flag_hd() -> Image.Image:
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.line([20, 10, 20, 54], fill=(240, 240, 240, 255), width=4)
+    d.rounded_rectangle([12, 50, 32, 56], radius=2, fill=(200, 200, 200, 255))
+    d.polygon([(22, 10), (54, 22), (22, 34)], fill=(239, 68, 68, 255), outline=(127, 29, 29, 255))
     return img
 
 
-def _draw_flag() -> Image.Image:
-    img, d = _make_pixel_image(16)
-    pole = (230, 230, 230, 255)
-    red = (230, 60, 55, 255)
-    d.line([5, 2, 5, 13], fill=pole)
-    d.rectangle([4, 13, 8, 14], fill=pole)
-    d.polygon([(6, 2), (13, 5), (6, 8)], fill=red)
+def _draw_bone_hd() -> Image.Image:
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    bone = (254, 249, 231, 255)
+    outline = (161, 98, 7, 255)
+    d.rounded_rectangle([16, 26, 48, 38], radius=4, fill=bone, outline=outline, width=2)
+    for cx, cy in ((14, 24), (14, 40), (50, 24), (50, 40)):
+        d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=bone, outline=outline, width=2)
+    d.rectangle([18, 28, 46, 36], fill=bone)
     return img
 
 
-def _draw_bone() -> Image.Image:
-    img, d = _make_pixel_image(16)
-    bone = (245, 240, 225, 255)
-    shade = (210, 200, 180, 255)
-    d.rectangle([4, 7, 11, 9], fill=bone)
-    d.ellipse([2, 5, 5, 8], fill=bone)
-    d.ellipse([2, 8, 5, 11], fill=shade)
-    d.ellipse([10, 5, 13, 8], fill=bone)
-    d.ellipse([10, 8, 13, 11], fill=shade)
-    return img
-
-
-def _draw_vest(full: bool = True) -> Image.Image:
-    img, d = _make_pixel_image(16)
-    fill = (82, 130, 72, 255) if full else (60, 64, 62, 255)
-    trim = (145, 210, 125, 255) if full else (90, 95, 92, 255)
-    d.rectangle([3, 2, 5, 5], fill=fill)
-    d.rectangle([10, 2, 12, 5], fill=fill)
-    d.rectangle([3, 5, 12, 13], fill=fill, outline=trim)
+def _draw_vest_hd(full: bool = True) -> Image.Image:
+    s = 48
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    fill = (77, 124, 65, 255) if full else (55, 60, 58, 255)
+    trim = (163, 230, 53, 255) if full else (95, 102, 98, 255)
+    d.rounded_rectangle([10, 6, 17, 16], radius=2, fill=fill, outline=trim, width=2)
+    d.rounded_rectangle([31, 6, 38, 16], radius=2, fill=fill, outline=trim, width=2)
+    d.rounded_rectangle([8, 14, 40, 42], radius=5, fill=fill, outline=trim, width=2)
     if full:
-        d.rectangle([6, 7, 9, 10], fill=(240, 205, 50, 255))
+        d.rectangle([19, 22, 29, 27], fill=(59, 130, 246, 255))
+        d.rectangle([19, 27, 29, 32], fill=(250, 204, 21, 255))
     return img
 
 
 class SpriteBank:
-    """Хранилище сгенерированных спрайтов (держит ссылки на PhotoImage для Tkinter)."""
+    """Хранилище HD-спрайтов и PNG Пса Патрона."""
 
     def __init__(self, tile_size: int) -> None:
         self.tile_size = tile_size
-        patron_right = _draw_patron_base(soot=False)
+        patron_right = _load_patron_png()
         patron_left = patron_right.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        patron_soot_r = _draw_patron_base(soot=True)
-        patron_soot_l = patron_soot_r.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        patron_soot_r = _make_soot_variant(patron_right)
+        patron_soot_l = _make_soot_variant(patron_left)
 
-        sprite_px = max(24, tile_size - 6)
-        small_px = max(18, int(tile_size * 0.65))
+        sprite_px = max(36, tile_size - 2)
+        small_px = max(24, int(tile_size * 0.70))
 
-        self.patron_right = _scale(patron_right, sprite_px)
-        self.patron_left = _scale(patron_left, sprite_px)
-        self.patron_soot_right = _scale(patron_soot_r, sprite_px)
-        self.patron_soot_left = _scale(patron_soot_l, sprite_px)
-        self.drone = _scale(_draw_drone(), sprite_px)
-        self.mine = _scale(_draw_mine(primed=False), small_px)
-        self.mine_primed = _scale(_draw_mine(primed=True), small_px)
-        self.flag = _scale(_draw_flag(), small_px)
-        self.bone = _scale(_draw_bone(), small_px)
-        self.vest_full = _scale(_draw_vest(full=True), 26)
-        self.vest_empty = _scale(_draw_vest(full=False), 26)
+        self.patron_right = _scale_smooth(patron_right, sprite_px)
+        self.patron_left = _scale_smooth(patron_left, sprite_px)
+        self.patron_soot_right = _scale_smooth(patron_soot_r, sprite_px)
+        self.patron_soot_left = _scale_smooth(patron_soot_l, sprite_px)
+        self.drone = _scale_smooth(_draw_drone_hd(), sprite_px)
+        self.mine = _scale_smooth(_draw_mine_hd(primed=False), small_px)
+        self.mine_primed = _scale_smooth(_draw_mine_hd(primed=True), small_px)
+        self.flag = _scale_smooth(_draw_flag_hd(), small_px)
+        self.bone = _scale_smooth(_draw_bone_hd(), small_px)
+        self.vest_full = _scale_smooth(_draw_vest_hd(full=True), 28)
+        self.vest_empty = _scale_smooth(_draw_vest_hd(full=False), 28)

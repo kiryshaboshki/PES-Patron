@@ -47,12 +47,13 @@ class PatronGameApp:
 
         self.difficulty_key = "normal"
         self.engine = GameEngine(self.difficulty_key)
-        self.tile_size = 48
+        self.tile_size = 56
         self.sprites = SpriteBank(self.tile_size)
 
         self.effects: list[FloatingEffect] = []
         self.blasts: list[BlastRing] = []
         self.soot_turns = 0
+        self.shake_frames = 0
         self.blink_phase = False
 
         self._build_ui()
@@ -127,7 +128,7 @@ class PatronGameApp:
 
         # Нижняя подсказка
         self.hint_var = tk.StringVar(
-            value="WASD/Стрелки или ЛКМ — шаг | ПКМ — флаг | Пробел — ждать | Заманивай FPV на мины!"
+            value="WASD/Стрелки или ЛКМ — шаг | ПКМ — флаг | Пробел — ждать | B — гавкнуть | M — звук"
         )
         tk.Label(
             self.root,
@@ -152,9 +153,19 @@ class PatronGameApp:
         self.root.bind("<KeyPress-1>", lambda e: self.new_game("easy"))
         self.root.bind("<KeyPress-2>", lambda e: self.new_game("normal"))
         self.root.bind("<KeyPress-3>", lambda e: self.new_game("hard"))
+        self.root.bind("<KeyPress-b>", lambda e: self._manual_bark())
         self.root.bind("<KeyPress-m>", lambda e: self._toggle_mute())
         self.canvas.bind("<Button-1>", self._on_left_click)
         self.canvas.bind("<Button-3>", self._on_right_click)
+
+    def _manual_bark(self) -> None:
+        if self.audio is not None:
+            self.audio.play_bark()
+        pr, pc = self.engine.patron_pos
+        cx = (pc + 0.5) * self.tile_size
+        cy = (pr + 0.2) * self.tile_size
+        self.effects.append(FloatingEffect(cx, cy, "ГАВ!", "#fde047", ttl=14))
+        self._render()
 
     def _toggle_mute(self) -> None:
         if self.audio is not None:
@@ -164,11 +175,12 @@ class PatronGameApp:
     def new_game(self, difficulty_key: str) -> None:
         self.difficulty_key = difficulty_key
         self.engine = GameEngine(difficulty_key)
-        self.tile_size = 44 if difficulty_key == "hard" else 48
+        self.tile_size = 48 if difficulty_key == "hard" else 56
         self.sprites = SpriteBank(self.tile_size)
         self.effects.clear()
         self.blasts.clear()
         self.soot_turns = 0
+        self.shake_frames = 0
         self.canvas.config(
             width=self.engine.grid.cols * self.tile_size,
             height=self.engine.grid.rows * self.tile_size,
@@ -203,8 +215,9 @@ class PatronGameApp:
             color = "#facc15"
             if ev.kind in ("explosion", "chain_explosion", "drone_hit", "drone_mine", "drone_blast"):
                 ring_color = "#fb923c" if ev.kind == "chain_explosion" else "#ef4444"
-                self.blasts.append(BlastRing(cx, cy, self.tile_size * 1.4, ring_color))
+                self.blasts.append(BlastRing(cx, cy, self.tile_size * 1.6, ring_color, ttl=14))
                 color = "#fca5a5"
+                self.shake_frames = 6
                 if ev.kind in ("explosion", "drone_hit"):
                     self.soot_turns = 2
             elif ev.kind in ("heal", "bone"):
@@ -219,14 +232,26 @@ class PatronGameApp:
                 self.audio.play_event(ev.kind)
                 sound_played = True
 
-        if self.audio is not None and not sound_played and (dr, dc) != (0, 0):
-            self.audio.play_event("step")
+        if self.audio is not None and not sound_played:
+            has_primed = any(
+                cell.primed and cell.is_active_mine
+                for row in self.engine.grid.cells
+                for cell in row
+            )
+            if has_primed:
+                self.audio.play_event("mine_beep")
+            elif self.engine.drones or self.engine.pending_drone_spawn is not None:
+                self.audio.play_event("drone_buzz")
+            elif (dr, dc) != (0, 0):
+                self.audio.play_event("step")
 
         self._render()
 
     def _tick_animations(self) -> None:
         self.blink_phase = not self.blink_phase
-        dirty = bool(self.effects or self.blasts)
+        dirty = bool(self.effects or self.blasts or self.shake_frames > 0)
+        if self.shake_frames > 0:
+            self.shake_frames -= 1
         has_primed = any(
             cell.primed and cell.is_active_mine
             for row in self.engine.grid.cells
@@ -355,11 +380,21 @@ class PatronGameApp:
         # Кольца взрывов и всплывающий текст
         for b in self.blasts:
             progress = 1.0 - (b.ttl / b.max_ttl)
-            rad = 6 + b.max_r * progress
+            rad = 8 + b.max_r * progress
             self.canvas.create_oval(
                 b.x - rad, b.y - rad, b.x + rad, b.y + rad,
-                outline=b.color, width=3
+                outline=b.color, width=4
             )
+            inner_r = rad * 0.55
+            self.canvas.create_oval(
+                b.x - inner_r, b.y - inner_r, b.x + inner_r, b.y + inner_r,
+                outline="#fde047", width=2
+            )
+
+        if self.shake_frames > 0:
+            dx = (-5 if self.shake_frames % 2 == 0 else 5)
+            dy = (-4 if self.shake_frames % 3 == 0 else 4)
+            self.canvas.move("all", dx, dy)
 
         for eff in self.effects:
             self.canvas.create_text(
