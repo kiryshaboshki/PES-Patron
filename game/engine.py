@@ -9,6 +9,7 @@ from game.config import (
     DRONE_DAMAGE,
     MAX_HP,
     MINE_DAMAGE,
+    RADAR_COOLDOWN,
     SAFE_TILES_FOR_HEAL,
 )
 from game.grid import MineGrid
@@ -66,6 +67,9 @@ class GameEngine:
         self.facing: tuple[int, int] = (0, 1)
         self.drones: list[Drone] = []
         self.pending_drone_spawn: tuple[int, int] | None = None
+        self.radar_cooldown: int = 0
+        self.radar_target: tuple[int, int] | None = None
+        self.max_combo: int = 1
 
     def toggle_flag(self, r: int, c: int) -> bool:
         if self.status != "playing" or not self.grid.in_bounds(r, c):
@@ -86,6 +90,44 @@ class GameEngine:
         nr, nc = self.patron_pos[0] + dr, self.patron_pos[1] + dc
         return self.grid.in_bounds(nr, nc)
 
+    def use_radar(self) -> bool:
+        """Скилл «Гав-радар»: подсвечивает ближайшую мину и отпугивает FPV-дроны."""
+        if self.status != "playing" or self.radar_cooldown > 0:
+            return False
+
+        self.events.clear()
+        self.radar_cooldown = RADAR_COOLDOWN
+
+        # Найти ближайшую активную мину
+        pr, pc = self.patron_pos
+        best_pos: tuple[int, int] | None = None
+        best_dist = 10**9
+        for r in range(self.grid.rows):
+            for c in range(self.grid.cols):
+                if self.grid.get(r, c).is_active_mine:
+                    d = abs(r - pr) + abs(c - pc)
+                    if d < best_dist:
+                        best_dist = d
+                        best_pos = (r, c)
+        self.radar_target = best_pos
+
+        # Оттолкнуть дронов на 1 клетку от Патрона
+        for drone in self.drones:
+            dr = drone.row - pr
+            dc = drone.col - pc
+            if abs(dr) >= abs(dc) and dr != 0:
+                nr = drone.row + (1 if dr > 0 else -1)
+                if self.grid.in_bounds(nr, drone.col):
+                    drone.row = nr
+            elif dc != 0:
+                nc = drone.col + (1 if dc > 0 else -1)
+                if self.grid.in_bounds(drone.row, nc):
+                    drone.col = nc
+            drone.next_dir = self._compute_drone_step(drone)
+
+        self.events.append(GameEvent("radar", self.patron_pos, "ГАВ-РАДАР!"))
+        return True
+
     def step(self, dr: int, dc: int) -> bool:
         """Выполняет один ход: шаг Патрона -> цепная реакция -> FPV-дроны."""
         if not self.can_step(dr, dc):
@@ -93,8 +135,12 @@ class GameEngine:
 
         self.events.clear()
         self.turn += 1
+        if self.radar_cooldown > 0:
+            self.radar_cooldown -= 1
         if (dr, dc) != (0, 0):
             self.facing = (dr, dc)
+
+        defused_before = self.mines_defused
 
         # Фиксируем мины, активированные на прошлом ходу (взорвутся в этом ходу)
         previously_primed = [
@@ -139,6 +185,19 @@ class GameEngine:
 
         # Движение и спавн FPV-дронов
         self._update_drones()
+
+        # Комбо-бонус «МЕГА-БАБАХ» за 2+ мины за ход
+        combo = self.mines_defused - defused_before
+        if combo >= 2:
+            self.max_combo = max(self.max_combo, combo)
+            bonus = (combo - 1) * 100
+            self.score += bonus
+            self.events.append(
+                GameEvent("combo", self.patron_pos, f"МЕГА-БАБАХ x{combo}! +{bonus}")
+            )
+
+        if self.radar_target is not None and not self.grid.get(*self.radar_target).is_active_mine:
+            self.radar_target = None
 
         self._check_end_state()
         return True

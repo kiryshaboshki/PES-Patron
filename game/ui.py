@@ -2,6 +2,7 @@ import tkinter as tk
 
 from game.config import DIFFICULTIES, SAFE_TILES_FOR_HEAL
 from game.engine import GameEngine
+from game.scores import load_scores, record_score
 from game.sprites import SpriteBank
 
 NUMBER_COLORS = {
@@ -66,13 +67,15 @@ class PatronGameApp:
         self.blink_phase = False
         self.is_fullscreen = False
         self._resize_job: str | None = None
-        self._drone_resume_job: str | None = None
+        self._score_recorded = False
 
         self._build_ui()
         self._bind_events()
         self._render()
         self.root.focus_force()
         self._tick_animations()
+        self._tick_battle_ambience()
+        self._tick_drone_loop()
 
     def _build_ui(self) -> None:
         # Верхняя панель
@@ -116,6 +119,21 @@ class PatronGameApp:
                 pady=3,
             ).pack(side=tk.LEFT, padx=2)
 
+        self.radar_btn = tk.Button(
+            btn_frame,
+            text="Радар (Q)",
+            command=self._use_radar,
+            bg="#0e7490",
+            fg="#ffffff",
+            activebackground="#0891b2",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.radar_btn.pack(side=tk.LEFT, padx=(6, 0))
+
         self.mute_btn = tk.Button(
             btn_frame,
             text="Звук: ВКЛ",
@@ -130,6 +148,20 @@ class PatronGameApp:
             pady=3,
         )
         self.mute_btn.pack(side=tk.LEFT, padx=(6, 0))
+
+        tk.Button(
+            btn_frame,
+            text="Рекорды",
+            command=self._show_scores,
+            bg="#713f12",
+            fg="#fef08a",
+            activebackground="#a16207",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        ).pack(side=tk.LEFT, padx=(4, 0))
 
         tk.Button(
             btn_frame,
@@ -242,18 +274,17 @@ class PatronGameApp:
         win.resizable(False, False)
         win.transient(self.root)
 
-        c = tk.Canvas(win, width=540, height=430, bg="#1a201c", highlightthickness=0)
+        c = tk.Canvas(win, width=560, height=500, bg="#1a201c", highlightthickness=0)
         c.pack(padx=12, pady=12)
 
         c.create_text(
-            270, 22,
+            280, 22,
             text="КАК ИГРАТЬ: САПЁР НАОБОРОТ",
             fill="#fde047", font=("Segoe UI", 14, "bold")
         )
 
-        # Используем текущие спрайты (держим ссылки на win, чтобы не собрались GC)
         win._refs = []  # type: ignore[attr-defined]
-        tut_sprites = SpriteBank(48)
+        tut_sprites = SpriteBank(44)
         win._refs.append(tut_sprites)
 
         rows = [
@@ -271,37 +302,37 @@ class PatronGameApp:
             ),
             (
                 tut_sprites.bone,
-                "КОСТОЧКИ И ФЛАЖКИ",
-                "Косточка на поле даёт +1 HP и бонус очков.\nПКМ по закрытой клетке — поставить флажок для памяти.",
-                "#fef08a",
+                "КОСТОЧКИ, ФЛАЖКИ И РАДАР (Q / E)",
+                "Косточка = +1 HP. ПКМ = флажок. Скилл «Гав-радар» (Q) подсветит\nближайшую мину и оттолкнёт FPV-дронов (перезарядка 7 ходов)!",
+                "#67e8f9",
             ),
             (
                 tut_sprites.mine_primed,
-                "ЦЕПНАЯ РЕАКЦИЯ (1 ХОД)",
-                "Соседние мины мигают красным и взрываются через 1 ход!\nУспей отбежать от волны 3×3, иначе снесёт 1 HP.",
+                "ЦЕПНАЯ РЕАКЦИЯ И КОМБО МЕГА-БАБАХ",
+                "Соседние мины мигают 1 ход и взрываются! Успей отбежать от 3×3.\nВзорвал 2+ мины за 1 ход — получай бонус МЕГА-БАБАХ!",
                 "#fca5a5",
             ),
             (
                 tut_sprites.drone,
                 "FPV-ДРОНЫ С ВЗРЫВЧАТКОЙ",
-                "Летят к Патрону (попадание = -2 HP). Заманить дрон на мину —\nон взорвёт её БЕСПЛАТНО и даст +250 очков!",
+                "Летят к Патрону (-2 HP при попадании). Замани дрон на мину —\nон взорвёт её БЕСПЛАТНО и даст +250 очков!",
                 "#93c5fd",
             ),
         ]
 
         y = 62
         for img, title, desc, color in rows:
-            c.create_rectangle(10, y - 10, 530, y + 54, fill="#232b26", outline="#364239", width=1)
-            c.create_image(44, y + 22, image=img)
-            c.create_text(82, y + 6, text=title, fill=color, anchor="w", font=("Segoe UI", 10, "bold"))
-            c.create_text(82, y + 32, text=desc, fill="#d1d5db", anchor="w", font=("Segoe UI", 9))
+            c.create_rectangle(10, y - 10, 550, y + 54, fill="#232b26", outline="#364239", width=1)
+            c.create_image(42, y + 22, image=img)
+            c.create_text(78, y + 6, text=title, fill=color, anchor="w", font=("Segoe UI", 10, "bold"))
+            c.create_text(78, y + 32, text=desc, fill="#d1d5db", anchor="w", font=("Segoe UI", 9))
             y += 70
 
-        tk.Label(
-            win,
-            text="B — гавкнуть  |  Пробел — ждать ход  |  M — звук  |  F11 — весь экран  |  R — рестарт",
-            fg="#9ca3af", bg="#1a201c", font=("Segoe UI", 9)
-        ).pack(pady=(0, 6))
+        c.create_text(
+            280, y + 22,
+            text="Q — Гав-радар | B — гавкнуть | Пробел — ждать | M — звук | F11 — весь экран | R — рестарт",
+            fill="#9ca3af", font=("Segoe UI", 9)
+        )
 
         tk.Button(
             win,
@@ -311,10 +342,63 @@ class PatronGameApp:
             relief=tk.FLAT, font=("Segoe UI", 10, "bold"), padx=16, pady=5
         ).pack(pady=(0, 12))
 
+    def _show_scores(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("Рекорды — Пёс Патрон")
+        win.configure(bg="#1a201c")
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        tk.Label(
+            win, text="ТАБЛИЦА РЕКОРДОВ (TOP-5)",
+            fg="#fde047", bg="#1a201c", font=("Segoe UI", 13, "bold"), pady=10
+        ).pack()
+
+        scores = load_scores()
+        for key in ("easy", "normal", "hard"):
+            diff = DIFFICULTIES[key]
+            frame = tk.Frame(win, bg="#232b26", padx=12, pady=8)
+            frame.pack(fill=tk.X, padx=14, pady=4)
+            tk.Label(
+                frame, text=f"{diff.name} ({diff.rows}x{diff.cols})",
+                fg="#86efac", bg="#232b26", font=("Segoe UI", 10, "bold"), anchor="w"
+            ).pack(fill=tk.X)
+            entries = scores.get(key, [])
+            if not entries:
+                tk.Label(
+                    frame, text="Пока нет побед",
+                    fg="#9ca3af", bg="#232b26", font=("Consolas", 9), anchor="w"
+                ).pack(fill=tk.X)
+            else:
+                for idx, item in enumerate(entries, 1):
+                    line = (
+                        f"{idx}. {item['score']} очк. | "
+                        f"Ходов: {item['turns']} | Мин: {item['mines']} | {item['date']}"
+                    )
+                    tk.Label(
+                        frame, text=line,
+                        fg="#e5e7eb", bg="#232b26", font=("Consolas", 9), anchor="w"
+                    ).pack(fill=tk.X)
+
+        tk.Button(
+            win, text="Закрыть", command=win.destroy,
+            bg="#364239", fg="#ffffff", relief=tk.FLAT, font=("Segoe UI", 9, "bold"), padx=14, pady=4
+        ).pack(pady=10)
+
     def _on_close(self) -> None:
         if self.audio is not None:
-            self.audio.stop_all()
+            self.audio.close()
         self.root.destroy()
+
+    def _tick_battle_ambience(self) -> None:
+        if self.audio is not None and not self.audio.muted:
+            self.audio.tick_battle_ambience()
+        self.root.after(4850, self._tick_battle_ambience)
+
+    def _tick_drone_loop(self) -> None:
+        if self.audio is not None and self.audio.drone_loop_playing and not self.audio.muted:
+            self.audio.tick_drone_loop()
+        self.root.after(750, self._tick_drone_loop)
 
     def _on_key_press(self, event: tk.Event) -> None:
         kc = event.keycode
@@ -330,6 +414,8 @@ class PatronGameApp:
             self._try_move(0, 1)
         elif kc == 32 or ks == "space":
             self._try_move(0, 0)
+        elif kc in (81, 69) or ks in ("q", "e", "cyrillic_shorti", "cyrillic_u"):
+            self._use_radar()
         elif kc == 82 or ks in ("r", "cyrillic_ka"):
             self.new_game(self.difficulty_key)
         elif kc == 66 or ks in ("b", "cyrillic_i"):
@@ -351,31 +437,31 @@ class PatronGameApp:
             self._show_tutorial()
 
     def _sync_drone_sound(self) -> None:
-        self._drone_resume_job = None
         if self.audio is None:
             return
         if self.engine.status == "playing" and self.engine.drones and not self.audio.muted:
             self.audio.start_drone_loop()
         else:
-            if self.audio.drone_loop_playing:
-                self.audio.stop_all()
+            self.audio.stop_drone_loop()
 
-    def _schedule_drone_resume(self, delay_ms: int) -> None:
-        if self._drone_resume_job is not None:
-            self.root.after_cancel(self._drone_resume_job)
-            self._drone_resume_job = None
-        if self.engine.status == "playing" and self.engine.drones:
-            self._drone_resume_job = self.root.after(max(120, delay_ms), self._sync_drone_sound)
+    def _use_radar(self) -> None:
+        if not self.engine.use_radar():
+            return
+        if self.audio is not None:
+            self.audio.play_event("radar")
+        pr, pc = self.engine.patron_pos
+        cx = (pc + 0.5) * self.tile_size
+        cy = (pr + 0.2) * self.tile_size
+        self.effects.append(FloatingEffect(cx, cy, "ГАВ-РАДАР!", "#67e8f9", ttl=18))
+        self._render()
 
     def _manual_bark(self) -> None:
-        delay = 0
         if self.audio is not None:
-            delay = self.audio.play_bark()
+            self.audio.play_bark()
         pr, pc = self.engine.patron_pos
         cx = (pc + 0.5) * self.tile_size
         cy = (pr + 0.2) * self.tile_size
         self.effects.append(FloatingEffect(cx, cy, "ГАВ!", "#fde047", ttl=14))
-        self._schedule_drone_resume(delay)
         self._render()
 
     def _toggle_mute(self) -> None:
@@ -387,16 +473,15 @@ class PatronGameApp:
             )
             self.hint_var.set("Звук выключен (M)" if muted else "Звук включён (M)")
             if not muted:
+                self.audio.tick_battle_ambience()
                 self._sync_drone_sound()
 
     def new_game(self, difficulty_key: str) -> None:
         if self.audio is not None:
-            self.audio.stop_all()
-        if self._drone_resume_job is not None:
-            self.root.after_cancel(self._drone_resume_job)
-            self._drone_resume_job = None
+            self.audio.stop_drone_loop()
         self.difficulty_key = difficulty_key
         self.engine = GameEngine(difficulty_key)
+        self._score_recorded = False
         self.tile_size = 48 if difficulty_key == "hard" else 56
         self.sprites = SpriteBank(self.tile_size)
         self.effects.clear()
@@ -471,19 +556,21 @@ class PatronGameApp:
                 for cell in row
             )
             if has_primed:
-                delay_ms = self.audio.play_event("mine_beep")
+                self.audio.play_event("mine_beep")
             elif (dr, dc) != (0, 0):
-                delay_ms = self.audio.play_event("step")
+                self.audio.play_event("step")
 
-        if self.audio is not None:
-            if self.engine.status == "playing" and self.engine.drones:
-                if delay_ms > 0:
-                    self._schedule_drone_resume(delay_ms)
-                else:
-                    self._sync_drone_sound()
-            elif not self.engine.drones or self.engine.status != "playing":
-                if delay_ms == 0 and self.audio.drone_loop_playing:
-                    self.audio.stop_all()
+        self._sync_drone_sound()
+
+        if self.engine.status == "won" and not self._score_recorded:
+            self._score_recorded = True
+            record_score(
+                self.difficulty_key,
+                self.engine.score,
+                self.engine.turn,
+                self.engine.mines_defused,
+                self.engine.drones_destroyed,
+            )
 
         self._render()
 
@@ -528,6 +615,11 @@ class PatronGameApp:
 
         pr, pc = self.engine.patron_pos
         under_patron = self.engine.grid.active_mines_adjacent(pr, pc)
+
+        if self.engine.radar_cooldown == 0:
+            self.radar_btn.config(text="Радар (Q)", bg="#0e7490")
+        else:
+            self.radar_btn.config(text=f"Радар: {self.engine.radar_cooldown}х", bg="#374151")
 
         self.stats_var.set(
             f"Мины: {self.engine.grid.remaining_mines}/{self.engine.grid.total_mines}  |  "
@@ -591,6 +683,18 @@ class PatronGameApp:
                     self.canvas.create_image(cx, cy, image=self.sprites.bone)
                 elif cell.has_bone and not cell.revealed and self.engine.status != "playing":
                     self.canvas.create_image(cx, cy, image=self.sprites.bone)
+
+        # Подсветка цели Гав-радара
+        if self.engine.radar_target is not None:
+            rr, rc = self.engine.radar_target
+            rx0, ry0 = rc * ts + 3, rr * ts + 3
+            rx1, ry1 = (rc + 1) * ts - 3, (rr + 1) * ts - 3
+            rc_color = "#22d3ee" if self.blink_phase else "#fde047"
+            self.canvas.create_rectangle(rx0, ry0, rx1, ry1, outline=rc_color, width=3)
+            self.canvas.create_text(
+                (rx0 + rx1) / 2, (ry0 + ry1) / 2,
+                text="МИНА!", fill=rc_color, font=("Consolas", 9, "bold")
+            )
 
         # Предупреждение о спавне дрона
         if self.engine.pending_drone_spawn is not None:

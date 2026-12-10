@@ -86,6 +86,32 @@ class TestGameEngine(unittest.TestCase):
         self.assertEqual(engine.hp, MAX_HP - DRONE_DAMAGE)
         self.assertEqual(len(engine.drones), 0)
 
+    def test_bark_radar_highlights_nearest_mine_and_pushes_drone(self) -> None:
+        engine = GameEngine(difficulty_key="easy", seed=1)
+        _clear_board(engine)
+        engine.patron_pos = (4, 4)
+        engine.grid.get(2, 4).has_mine = True
+        engine.grid.get(0, 0).has_mine = True
+        engine.drones.append(Drone(4, 2))
+
+        self.assertTrue(engine.use_radar())
+        self.assertEqual(engine.radar_target, (2, 4))
+        self.assertEqual(engine.drones[0].pos, (4, 1))
+        self.assertFalse(engine.use_radar())  # on cooldown
+
+    def test_combo_bonus_on_multiple_mines_in_one_turn(self) -> None:
+        engine = GameEngine(difficulty_key="easy", seed=1)
+        _clear_board(engine)
+        engine.patron_pos = (4, 2)
+        engine.grid.get(4, 3).has_mine = True
+        engine.grid.get(4, 4).has_mine = True
+        engine.grid.get(4, 4).primed = True
+        engine.grid.get(0, 0).has_mine = True
+
+        engine.step(0, 1)  # steps on (4,3) AND primed (4,4) detonates -> 2 mines in 1 turn
+        self.assertGreaterEqual(engine.max_combo, 2)
+        self.assertTrue(any(e.kind == "combo" for e in engine.events))
+
 
 if __name__ == "__main__":
     unittest.main()
