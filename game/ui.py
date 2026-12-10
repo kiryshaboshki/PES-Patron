@@ -1,0 +1,395 @@
+import tkinter as tk
+
+from game.config import DIFFICULTIES, SAFE_TILES_FOR_HEAL
+from game.engine import GameEngine
+from game.sprites import SpriteBank
+
+NUMBER_COLORS = {
+    1: "#2563eb",
+    2: "#15803d",
+    3: "#dc2626",
+    4: "#1e3a8a",
+    5: "#7f1d1d",
+    6: "#0f766e",
+    7: "#111827",
+    8: "#4b5563",
+}
+
+
+class FloatingEffect:
+    def __init__(self, x: float, y: float, text: str, color: str, ttl: int = 26) -> None:
+        self.x = x
+        self.y = y
+        self.text = text
+        self.color = color
+        self.ttl = ttl
+
+
+class BlastRing:
+    def __init__(self, x: float, y: float, max_r: float, color: str, ttl: int = 12) -> None:
+        self.x = x
+        self.y = y
+        self.max_r = max_r
+        self.color = color
+        self.ttl = ttl
+        self.max_ttl = ttl
+
+
+class PatronGameApp:
+    """Графический интерфейс игры на Tkinter + Canvas."""
+
+    def __init__(self, audio=None) -> None:
+        self.audio = audio
+        self.root = tk.Tk()
+        self.root.title("Пёс Патрон: Сапёр Наоборот")
+        self.root.configure(bg="#1a201c")
+        self.root.resizable(False, False)
+
+        self.difficulty_key = "normal"
+        self.engine = GameEngine(self.difficulty_key)
+        self.tile_size = 48
+        self.sprites = SpriteBank(self.tile_size)
+
+        self.effects: list[FloatingEffect] = []
+        self.blasts: list[BlastRing] = []
+        self.soot_turns = 0
+        self.blink_phase = False
+
+        self._build_ui()
+        self._bind_events()
+        self._render()
+        self._tick_animations()
+
+    def _build_ui(self) -> None:
+        # Верхняя панель
+        top = tk.Frame(self.root, bg="#232b26", padx=12, pady=8)
+        top.pack(fill=tk.X)
+
+        self.hp_frame = tk.Frame(top, bg="#232b26")
+        self.hp_frame.pack(side=tk.LEFT)
+        self.hp_labels: list[tk.Label] = []
+        for _ in range(self.engine.max_hp):
+            lbl = tk.Label(self.hp_frame, image=self.sprites.vest_full, bg="#232b26")
+            lbl.pack(side=tk.LEFT, padx=2)
+            self.hp_labels.append(lbl)
+
+        self.stats_var = tk.StringVar()
+        stats_lbl = tk.Label(
+            top,
+            textvariable=self.stats_var,
+            fg="#e5e7eb",
+            bg="#232b26",
+            font=("Consolas", 11, "bold"),
+            padx=14,
+        )
+        stats_lbl.pack(side=tk.LEFT, expand=True)
+
+        btn_frame = tk.Frame(top, bg="#232b26")
+        btn_frame.pack(side=tk.RIGHT)
+
+        for key, label in (("easy", "8x8"), ("normal", "10x10"), ("hard", "12x12")):
+            tk.Button(
+                btn_frame,
+                text=label,
+                command=lambda k=key: self.new_game(k),
+                bg="#364239",
+                fg="#f3f4f6",
+                activebackground="#4c5c50",
+                relief=tk.FLAT,
+                font=("Segoe UI", 9, "bold"),
+                padx=8,
+                pady=3,
+            ).pack(side=tk.LEFT, padx=2)
+
+        tk.Button(
+            btn_frame,
+            text="Рестарт (R)",
+            command=lambda: self.new_game(self.difficulty_key),
+            bg="#9a3412",
+            fg="#ffffff",
+            activebackground="#c2410c",
+            relief=tk.FLAT,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        ).pack(side=tk.LEFT, padx=(6, 0))
+
+        # Игровое поле
+        self.canvas = tk.Canvas(
+            self.root,
+            width=self.engine.grid.cols * self.tile_size,
+            height=self.engine.grid.rows * self.tile_size,
+            bg="#1a201c",
+            highlightthickness=2,
+            highlightbackground="#364239",
+        )
+        self.canvas.pack(padx=12, pady=8)
+
+        # Нижняя подсказка
+        self.hint_var = tk.StringVar(
+            value="WASD/Стрелки или ЛКМ — шаг | ПКМ — флаг | Пробел — ждать | Заманивай FPV на мины!"
+        )
+        tk.Label(
+            self.root,
+            textvariable=self.hint_var,
+            fg="#9ca3af",
+            bg="#1a201c",
+            font=("Segoe UI", 9),
+            pady=4,
+        ).pack(fill=tk.X)
+
+    def _bind_events(self) -> None:
+        self.root.bind("<Up>", lambda e: self._try_move(-1, 0))
+        self.root.bind("<Down>", lambda e: self._try_move(1, 0))
+        self.root.bind("<Left>", lambda e: self._try_move(0, -1))
+        self.root.bind("<Right>", lambda e: self._try_move(0, 1))
+        self.root.bind("<KeyPress-w>", lambda e: self._try_move(-1, 0))
+        self.root.bind("<KeyPress-s>", lambda e: self._try_move(1, 0))
+        self.root.bind("<KeyPress-a>", lambda e: self._try_move(0, -1))
+        self.root.bind("<KeyPress-d>", lambda e: self._try_move(0, 1))
+        self.root.bind("<space>", lambda e: self._try_move(0, 0))
+        self.root.bind("<KeyPress-r>", lambda e: self.new_game(self.difficulty_key))
+        self.root.bind("<KeyPress-1>", lambda e: self.new_game("easy"))
+        self.root.bind("<KeyPress-2>", lambda e: self.new_game("normal"))
+        self.root.bind("<KeyPress-3>", lambda e: self.new_game("hard"))
+        self.root.bind("<KeyPress-m>", lambda e: self._toggle_mute())
+        self.canvas.bind("<Button-1>", self._on_left_click)
+        self.canvas.bind("<Button-3>", self._on_right_click)
+
+    def _toggle_mute(self) -> None:
+        if self.audio is not None:
+            muted = self.audio.toggle_mute()
+            self.hint_var.set("Звук выключен (M)" if muted else "Звук включён (M)")
+
+    def new_game(self, difficulty_key: str) -> None:
+        self.difficulty_key = difficulty_key
+        self.engine = GameEngine(difficulty_key)
+        self.tile_size = 44 if difficulty_key == "hard" else 48
+        self.sprites = SpriteBank(self.tile_size)
+        self.effects.clear()
+        self.blasts.clear()
+        self.soot_turns = 0
+        self.canvas.config(
+            width=self.engine.grid.cols * self.tile_size,
+            height=self.engine.grid.rows * self.tile_size,
+        )
+        self._render()
+
+    def _on_left_click(self, event: tk.Event) -> None:
+        c = event.x // self.tile_size
+        r = event.y // self.tile_size
+        pr, pc = self.engine.patron_pos
+        dr, dc = r - pr, c - pc
+        if abs(dr) + abs(dc) <= 1:
+            self._try_move(dr, dc)
+
+    def _on_right_click(self, event: tk.Event) -> None:
+        c = event.x // self.tile_size
+        r = event.y // self.tile_size
+        if self.engine.toggle_flag(r, c):
+            self._render()
+
+    def _try_move(self, dr: int, dc: int) -> None:
+        if not self.engine.step(dr, dc):
+            return
+
+        if self.soot_turns > 0:
+            self.soot_turns -= 1
+
+        sound_played = False
+        for ev in self.engine.events:
+            cx = (ev.pos[1] + 0.5) * self.tile_size
+            cy = (ev.pos[0] + 0.5) * self.tile_size
+            color = "#facc15"
+            if ev.kind in ("explosion", "chain_explosion", "drone_hit", "drone_mine", "drone_blast"):
+                ring_color = "#fb923c" if ev.kind == "chain_explosion" else "#ef4444"
+                self.blasts.append(BlastRing(cx, cy, self.tile_size * 1.4, ring_color))
+                color = "#fca5a5"
+                if ev.kind in ("explosion", "drone_hit"):
+                    self.soot_turns = 2
+            elif ev.kind in ("heal", "bone"):
+                color = "#86efac"
+            elif ev.kind == "win":
+                color = "#fde047"
+
+            if ev.text:
+                self.effects.append(FloatingEffect(cx, cy - 10, ev.text, color))
+
+            if self.audio is not None and not sound_played:
+                self.audio.play_event(ev.kind)
+                sound_played = True
+
+        if self.audio is not None and not sound_played and (dr, dc) != (0, 0):
+            self.audio.play_event("step")
+
+        self._render()
+
+    def _tick_animations(self) -> None:
+        self.blink_phase = not self.blink_phase
+        dirty = bool(self.effects or self.blasts)
+        has_primed = any(
+            cell.primed and cell.is_active_mine
+            for row in self.engine.grid.cells
+            for cell in row
+        )
+        if has_primed or self.engine.pending_drone_spawn is not None:
+            dirty = True
+
+        for eff in self.effects:
+            eff.y -= 1.1
+            eff.ttl -= 1
+        self.effects = [e for e in self.effects if e.ttl > 0]
+
+        for b in self.blasts:
+            b.ttl -= 1
+        self.blasts = [b for b in self.blasts if b.ttl > 0]
+
+        if dirty:
+            self._render()
+        self.root.after(90, self._tick_animations)
+
+    def _render(self) -> None:
+        # HUD
+        for i, lbl in enumerate(self.hp_labels):
+            lbl.config(
+                image=self.sprites.vest_full if i < self.engine.hp else self.sprites.vest_empty
+            )
+
+        self.stats_var.set(
+            f"Мины: {self.engine.grid.remaining_mines}/{self.engine.grid.total_mines}  |  "
+            f"Ход: {self.engine.turn}  |  "
+            f"Отхил: {self.engine.safe_streak}/{SAFE_TILES_FOR_HEAL}  |  "
+            f"Очки: {self.engine.score}"
+        )
+
+        self.canvas.delete("all")
+        ts = self.tile_size
+        pr, pc = self.engine.patron_pos
+
+        for r in range(self.engine.grid.rows):
+            for c in range(self.engine.grid.cols):
+                cell = self.engine.grid.get(r, c)
+                x0, y0 = c * ts, r * ts
+                x1, y1 = x0 + ts, y0 + ts
+                cx, cy = x0 + ts / 2, y0 + ts / 2
+
+                if cell.crater:
+                    bg = "#4b3b2f"
+                elif cell.revealed:
+                    bg = "#cfc8b0"
+                else:
+                    bg = "#4b6048" if (r + c) % 2 == 0 else "#42563f"
+
+                outline = "#2a332b"
+                width = 1
+                if cell.primed and cell.is_active_mine:
+                    bg = "#991b1b" if self.blink_phase else "#7f1d1d"
+                    outline = "#facc15"
+                    width = 2
+                elif self.engine.status == "playing" and abs(r - pr) + abs(c - pc) == 1:
+                    outline = "#84cc16"
+
+                self.canvas.create_rectangle(x0, y0, x1, y1, fill=bg, outline=outline, width=width)
+
+                if cell.crater:
+                    self.canvas.create_oval(
+                        x0 + 8, y0 + 8, x1 - 8, y1 - 8,
+                        fill="#2d231c", outline="#1f1813"
+                    )
+
+                if cell.primed and cell.is_active_mine:
+                    self.canvas.create_image(cx, cy, image=self.sprites.mine_primed)
+                elif self.engine.status != "playing" and cell.is_active_mine:
+                    self.canvas.create_image(cx, cy, image=self.sprites.mine)
+                elif cell.revealed and not cell.is_active_mine:
+                    adj = self.engine.grid.active_mines_adjacent(r, c)
+                    if adj > 0:
+                        self.canvas.create_text(
+                            cx, cy,
+                            text=str(adj),
+                            fill=NUMBER_COLORS.get(adj, "#111827"),
+                            font=("Consolas", int(ts * 0.42), "bold"),
+                        )
+                elif cell.flagged:
+                    self.canvas.create_image(cx, cy, image=self.sprites.flag)
+
+                if cell.has_bone and cell.revealed:
+                    self.canvas.create_image(cx, cy, image=self.sprites.bone)
+                elif cell.has_bone and not cell.revealed and self.engine.status != "playing":
+                    self.canvas.create_image(cx, cy, image=self.sprites.bone)
+
+        # Предупреждение о спавне дрона
+        if self.engine.pending_drone_spawn is not None:
+            sr, sc = self.engine.pending_drone_spawn
+            sx, sy = (sc + 0.5) * ts, (sr + 0.5) * ts
+            warn_color = "#ef4444" if self.blink_phase else "#f97316"
+            self.canvas.create_rectangle(
+                sc * ts + 2, sr * ts + 2, (sc + 1) * ts - 2, (sr + 1) * ts - 2,
+                outline=warn_color, width=3
+            )
+            self.canvas.create_text(
+                sx, sy, text="FPV!", fill=warn_color, font=("Consolas", 11, "bold")
+            )
+
+        # Пёс Патрон
+        px, py = (pc + 0.5) * ts, (pr + 0.5) * ts
+        facing_left = self.engine.facing == (0, -1)
+        if self.soot_turns > 0:
+            p_sprite = self.sprites.patron_soot_left if facing_left else self.sprites.patron_soot_right
+        else:
+            p_sprite = self.sprites.patron_left if facing_left else self.sprites.patron_right
+        self.canvas.create_image(px, py, image=p_sprite)
+
+        # FPV-дроны + вектор следующего шага
+        for drone in self.engine.drones:
+            dx_px, dy_px = (drone.col + 0.5) * ts, (drone.row + 0.5) * ts
+            self.canvas.create_image(dx_px, dy_px, image=self.sprites.drone)
+            nd_r, nd_c = drone.next_dir
+            if (nd_r, nd_c) != (0, 0):
+                self.canvas.create_line(
+                    dx_px, dy_px,
+                    dx_px + nd_c * (ts * 0.45), dy_px + nd_r * (ts * 0.45),
+                    fill="#ef4444", width=2, arrow=tk.LAST
+                )
+
+        # Кольца взрывов и всплывающий текст
+        for b in self.blasts:
+            progress = 1.0 - (b.ttl / b.max_ttl)
+            rad = 6 + b.max_r * progress
+            self.canvas.create_oval(
+                b.x - rad, b.y - rad, b.x + rad, b.y + rad,
+                outline=b.color, width=3
+            )
+
+        for eff in self.effects:
+            self.canvas.create_text(
+                eff.x + 1, eff.y + 1, text=eff.text, fill="#111827", font=("Segoe UI", 10, "bold")
+            )
+            self.canvas.create_text(
+                eff.x, eff.y, text=eff.text, fill=eff.color, font=("Segoe UI", 10, "bold")
+            )
+
+        # Баннер победы / поражения
+        if self.engine.status != "playing":
+            w = self.engine.grid.cols * ts
+            h = self.engine.grid.rows * ts
+            self.canvas.create_rectangle(
+                w * 0.12, h * 0.32, w * 0.88, h * 0.68,
+                fill="#181d1a", outline="#facc15" if self.engine.status == "won" else "#ef4444", width=3
+            )
+            title = "ПОБЕДА! ВСЕ МИНЫ ОБЕЗВРЕЖЕНЫ!" if self.engine.status == "won" else "ЖИЛЕТ ПРОБИТ..."
+            title_color = "#fde047" if self.engine.status == "won" else "#f87171"
+            self.canvas.create_text(w / 2, h * 0.43, text=title, fill=title_color, font=("Segoe UI", 13, "bold"))
+            self.canvas.create_text(
+                w / 2, h * 0.52,
+                text=f"Очки: {self.engine.score} | Разминировано: {self.engine.mines_defused} | Дронов сбито: {self.engine.drones_destroyed}",
+                fill="#e5e7eb", font=("Segoe UI", 10)
+            )
+            self.canvas.create_text(
+                w / 2, h * 0.60,
+                text="Нажми R для новой игры",
+                fill="#9ca3af", font=("Segoe UI", 9)
+            )
+
+    def run(self) -> None:
+        self.root.mainloop()
