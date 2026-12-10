@@ -63,10 +63,12 @@ class PatronGameApp:
         self.soot_turns = 0
         self.shake_frames = 0
         self.blink_phase = False
+        self._drone_resume_job: str | None = None
 
         self._build_ui()
         self._bind_events()
         self._render()
+        self.root.focus_force()
         self._tick_animations()
 
     def _build_ui(self) -> None:
@@ -105,10 +107,26 @@ class PatronGameApp:
                 fg="#f3f4f6",
                 activebackground="#4c5c50",
                 relief=tk.FLAT,
+                takefocus=0,
                 font=("Segoe UI", 9, "bold"),
                 padx=8,
                 pady=3,
             ).pack(side=tk.LEFT, padx=2)
+
+        self.mute_btn = tk.Button(
+            btn_frame,
+            text="Звук: ВКЛ",
+            command=self._toggle_mute,
+            bg="#1e3a5f",
+            fg="#ffffff",
+            activebackground="#2563eb",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.mute_btn.pack(side=tk.LEFT, padx=(6, 0))
 
         tk.Button(
             btn_frame,
@@ -118,6 +136,7 @@ class PatronGameApp:
             fg="#ffffff",
             activebackground="#c2410c",
             relief=tk.FLAT,
+            takefocus=0,
             font=("Segoe UI", 9, "bold"),
             padx=8,
             pady=3,
@@ -148,39 +167,88 @@ class PatronGameApp:
         ).pack(fill=tk.X)
 
     def _bind_events(self) -> None:
-        self.root.bind("<Up>", lambda e: self._try_move(-1, 0))
-        self.root.bind("<Down>", lambda e: self._try_move(1, 0))
-        self.root.bind("<Left>", lambda e: self._try_move(0, -1))
-        self.root.bind("<Right>", lambda e: self._try_move(0, 1))
-        self.root.bind("<KeyPress-w>", lambda e: self._try_move(-1, 0))
-        self.root.bind("<KeyPress-s>", lambda e: self._try_move(1, 0))
-        self.root.bind("<KeyPress-a>", lambda e: self._try_move(0, -1))
-        self.root.bind("<KeyPress-d>", lambda e: self._try_move(0, 1))
-        self.root.bind("<space>", lambda e: self._try_move(0, 0))
-        self.root.bind("<KeyPress-r>", lambda e: self.new_game(self.difficulty_key))
-        self.root.bind("<KeyPress-1>", lambda e: self.new_game("easy"))
-        self.root.bind("<KeyPress-2>", lambda e: self.new_game("normal"))
-        self.root.bind("<KeyPress-3>", lambda e: self.new_game("hard"))
-        self.root.bind("<KeyPress-b>", lambda e: self._manual_bark())
-        self.root.bind("<KeyPress-m>", lambda e: self._toggle_mute())
+        self.root.bind_all("<KeyPress>", self._on_key_press)
         self.canvas.bind("<Button-1>", self._on_left_click)
         self.canvas.bind("<Button-3>", self._on_right_click)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _on_close(self) -> None:
+        if self.audio is not None:
+            self.audio.stop_all()
+        self.root.destroy()
+
+    def _on_key_press(self, event: tk.Event) -> None:
+        kc = event.keycode
+        ks = event.keysym.lower()
+
+        if kc in (38, 87) or ks in ("up", "w", "cyrillic_tse"):
+            self._try_move(-1, 0)
+        elif kc in (40, 83) or ks in ("down", "s", "cyrillic_yeru"):
+            self._try_move(1, 0)
+        elif kc in (37, 65) or ks in ("left", "a", "cyrillic_ef"):
+            self._try_move(0, -1)
+        elif kc in (39, 68) or ks in ("right", "d", "cyrillic_ve"):
+            self._try_move(0, 1)
+        elif kc == 32 or ks == "space":
+            self._try_move(0, 0)
+        elif kc == 82 or ks in ("r", "cyrillic_ka"):
+            self.new_game(self.difficulty_key)
+        elif kc == 66 or ks in ("b", "cyrillic_i"):
+            self._manual_bark()
+        elif kc == 77 or ks in ("m", "cyrillic_softsign"):
+            self._toggle_mute()
+        elif kc == 49 or ks == "1":
+            self.new_game("easy")
+        elif kc == 50 or ks == "2":
+            self.new_game("normal")
+        elif kc == 51 or ks == "3":
+            self.new_game("hard")
+
+    def _sync_drone_sound(self) -> None:
+        self._drone_resume_job = None
+        if self.audio is None:
+            return
+        if self.engine.status == "playing" and self.engine.drones and not self.audio.muted:
+            self.audio.start_drone_loop()
+        else:
+            if self.audio.drone_loop_playing:
+                self.audio.stop_all()
+
+    def _schedule_drone_resume(self, delay_ms: int) -> None:
+        if self._drone_resume_job is not None:
+            self.root.after_cancel(self._drone_resume_job)
+            self._drone_resume_job = None
+        if self.engine.status == "playing" and self.engine.drones:
+            self._drone_resume_job = self.root.after(max(120, delay_ms), self._sync_drone_sound)
 
     def _manual_bark(self) -> None:
+        delay = 0
         if self.audio is not None:
-            self.audio.play_bark()
+            delay = self.audio.play_bark()
         pr, pc = self.engine.patron_pos
         cx = (pc + 0.5) * self.tile_size
         cy = (pr + 0.2) * self.tile_size
         self.effects.append(FloatingEffect(cx, cy, "ГАВ!", "#fde047", ttl=14))
+        self._schedule_drone_resume(delay)
         self._render()
 
     def _toggle_mute(self) -> None:
         if self.audio is not None:
             muted = self.audio.toggle_mute()
+            self.mute_btn.config(
+                text="Звук: ВЫКЛ" if muted else "Звук: ВКЛ",
+                bg="#4b5563" if muted else "#1e3a5f",
+            )
             self.hint_var.set("Звук выключен (M)" if muted else "Звук включён (M)")
+            if not muted:
+                self._sync_drone_sound()
 
     def new_game(self, difficulty_key: str) -> None:
+        if self.audio is not None:
+            self.audio.stop_all()
+        if self._drone_resume_job is not None:
+            self.root.after_cancel(self._drone_resume_job)
+            self._drone_resume_job = None
         self.difficulty_key = difficulty_key
         self.engine = GameEngine(difficulty_key)
         self.tile_size = 48 if difficulty_key == "hard" else 56
@@ -194,6 +262,7 @@ class PatronGameApp:
             width=self.engine.grid.cols * self.tile_size,
             height=self.engine.grid.rows * self.tile_size,
         )
+        self.root.focus_force()
         self._render()
 
     def _on_left_click(self, event: tk.Event) -> None:
@@ -217,6 +286,7 @@ class PatronGameApp:
         if self.soot_turns > 0:
             self.soot_turns -= 1
 
+        delay_ms = 0
         sound_played = False
         for ev in self.engine.events:
             cx = (ev.pos[1] + 0.5) * self.tile_size
@@ -244,7 +314,7 @@ class PatronGameApp:
                 self.effects.append(FloatingEffect(cx, cy - 10, ev.text, color))
 
             if self.audio is not None and not sound_played:
-                self.audio.play_event(ev.kind)
+                delay_ms = self.audio.play_event(ev.kind)
                 sound_played = True
 
         if self.audio is not None and not sound_played:
@@ -254,11 +324,19 @@ class PatronGameApp:
                 for cell in row
             )
             if has_primed:
-                self.audio.play_event("mine_beep")
-            elif self.engine.drones or self.engine.pending_drone_spawn is not None:
-                self.audio.play_event("drone_buzz")
+                delay_ms = self.audio.play_event("mine_beep")
             elif (dr, dc) != (0, 0):
-                self.audio.play_event("step")
+                delay_ms = self.audio.play_event("step")
+
+        if self.audio is not None:
+            if self.engine.status == "playing" and self.engine.drones:
+                if delay_ms > 0:
+                    self._schedule_drone_resume(delay_ms)
+                else:
+                    self._sync_drone_sound()
+            elif not self.engine.drones or self.engine.status != "playing":
+                if delay_ms == 0 and self.audio.drone_loop_playing:
+                    self.audio.stop_all()
 
         self._render()
 
