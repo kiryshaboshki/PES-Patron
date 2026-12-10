@@ -101,6 +101,11 @@ class _MciChannel:
                     self._send(f"setaudio {self.alias} volume to {self.volume}")
         return self.opened
 
+    def set_volume(self, volume: int) -> None:
+        self.volume = max(0, min(1000, int(volume)))
+        if self.opened and self.media_type == "mpegvideo":
+            self._send(f"setaudio {self.alias} volume to {self.volume}")
+
     def play(self, repeat: bool = False) -> None:
         if not self.ensure_open():
             return
@@ -131,25 +136,28 @@ class SoundBank:
         self.drone_loop_playing = False
         self.battle_loop_playing = False
 
+        self.vol_battle = 36
+        self.vol_drone = 65
+        self.vol_sfx = 95
+
         self._sfx_dir = Path(tempfile.gettempdir()) / "patron_minesweeper_sfx"
         self._sfx_dir.mkdir(parents=True, exist_ok=True)
 
         # Реальные MP3-каналы из assets/sfx/
         self._mp3_channels: dict[str, _MciChannel] = {
-            "bark": _MciChannel("p_bark", _resource_path("assets/sfx/bark.mp3"), "mpegvideo", volume=950),
-            "lose": _MciChannel("p_lose", _resource_path("assets/sfx/lose_bark.mp3"), "mpegvideo", volume=1000),
-            "explosion": _MciChannel("p_expl", _resource_path("assets/sfx/explosion.mp3"), "mpegvideo", volume=1000),
-            "fpv_explosion": _MciChannel("p_fpv", _resource_path("assets/sfx/fpv_explosion.mp3"), "mpegvideo", volume=1000),
-            "combo_explosion": _MciChannel("p_combo", _resource_path("assets/sfx/combo_explosion.mp3"), "mpegvideo", volume=1000),
+            "bark": _MciChannel("p_bark", _resource_path("assets/sfx/bark.mp3"), "mpegvideo", volume=self.vol_sfx * 10),
+            "lose": _MciChannel("p_lose", _resource_path("assets/sfx/lose_bark.mp3"), "mpegvideo", volume=self.vol_sfx * 10),
+            "explosion": _MciChannel("p_expl", _resource_path("assets/sfx/explosion.mp3"), "mpegvideo", volume=self.vol_sfx * 10),
+            "fpv_explosion": _MciChannel("p_fpv", _resource_path("assets/sfx/fpv_explosion.mp3"), "mpegvideo", volume=self.vol_sfx * 10),
+            "combo_explosion": _MciChannel("p_combo", _resource_path("assets/sfx/combo_explosion.mp3"), "mpegvideo", volume=self.vol_sfx * 10),
         }
 
         self._battle_ch = _MciChannel(
-            "p_battle", _resource_path("assets/sfx/battle_ambience.mp3"), "mpegvideo", volume=360
+            "p_battle", _resource_path("assets/sfx/battle_ambience.mp3"), "mpegvideo", volume=self.vol_battle * 10
         )
-
-        drone_path = self._sfx_dir / "drone_loop.wav"
-        drone_path.write_bytes(_synth_drone_loop(0.80))
-        self._drone_ch = _MciChannel("p_drone", drone_path, "waveaudio", volume=550)
+        self._drone_ch = _MciChannel(
+            "p_drone", _resource_path("assets/sfx/fpv_drone.mp3"), "mpegvideo", volume=self.vol_drone * 10
+        )
 
         # Короткие UI-сигналы (писк мины, хил, победа)
         self.wav_paths: dict[str, str] = {}
@@ -161,6 +169,15 @@ class SoundBank:
             p = self._sfx_dir / f"{key}.wav"
             p.write_bytes(data)
             self.wav_paths[key] = str(p)
+
+    def set_volumes(self, battle: int, drone: int, sfx: int) -> None:
+        self.vol_battle = max(0, min(100, int(battle)))
+        self.vol_drone = max(0, min(100, int(drone)))
+        self.vol_sfx = max(0, min(100, int(sfx)))
+        self._battle_ch.set_volume(self.vol_battle * 10)
+        self._drone_ch.set_volume(self.vol_drone * 10)
+        for ch in self._mp3_channels.values():
+            ch.set_volume(self.vol_sfx * 10)
 
     def toggle_mute(self) -> bool:
         self.muted = not self.muted
@@ -182,11 +199,11 @@ class SoundBank:
         if self.muted or self.drone_loop_playing:
             return
         self.drone_loop_playing = True
-        self._drone_ch.play(repeat=False)
+        self._drone_ch.play(repeat=True)
 
     def tick_drone_loop(self) -> None:
-        if not self.muted and self.drone_loop_playing:
-            self._drone_ch.play(repeat=False)
+        if not self.muted and not self.drone_loop_playing:
+            self.start_drone_loop()
 
     def stop_drone_loop(self) -> None:
         self.drone_loop_playing = False

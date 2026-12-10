@@ -27,6 +27,11 @@ def _scale_smooth(img: Image.Image, target_px: int) -> ImageTk.PhotoImage:
     return ImageTk.PhotoImage(resized)
 
 
+def load_patron_hero(size: int = 230) -> ImageTk.PhotoImage:
+    """Большая картинка Пса Патрона для главного меню."""
+    return _scale_smooth(_load_patron_png(), size)
+
+
 def _draw_drone_hd() -> Image.Image:
     s = 64
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))

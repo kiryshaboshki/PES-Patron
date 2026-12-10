@@ -3,7 +3,7 @@ import tkinter as tk
 from game.config import DIFFICULTIES, SAFE_TILES_FOR_HEAL
 from game.engine import GameEngine
 from game.scores import load_scores, record_score
-from game.sprites import SpriteBank
+from game.sprites import SpriteBank, load_patron_hero
 
 NUMBER_COLORS = {
     1: "#2563eb",
@@ -52,12 +52,13 @@ class PatronGameApp:
         self.root.title("Пёс Патрон: Сапёр Наоборот")
         self.root.configure(bg="#1a201c")
         self.root.resizable(True, True)
-        self.root.minsize(560, 520)
+        self.root.minsize(640, 560)
 
         self.difficulty_key = "normal"
         self.engine = GameEngine(self.difficulty_key)
         self.tile_size = 56
         self.sprites = SpriteBank(self.tile_size)
+        self.patron_hero_img = load_patron_hero(230)
 
         self.effects: list[FloatingEffect] = []
         self.blasts: list[BlastRing] = []
@@ -66,20 +67,144 @@ class PatronGameApp:
         self.shake_frames = 0
         self.blink_phase = False
         self.is_fullscreen = False
+        self.in_menu = True
         self._resize_job: str | None = None
         self._score_recorded = False
 
+        self._build_menu()
         self._build_ui()
         self._bind_events()
-        self._render()
+        self.show_menu()
         self.root.focus_force()
         self._tick_animations()
         self._tick_battle_ambience()
         self._tick_drone_loop()
 
+    def _build_menu(self) -> None:
+        self.menu_frame = tk.Frame(self.root, bg="#1a201c")
+
+        center = tk.Frame(self.menu_frame, bg="#1a201c")
+        center.place(relx=0.5, rely=0.5, anchor=tk.CENTER)
+
+        tk.Label(
+            center,
+            text="ПЁС ПАТРОН: САПЁР НАОБОРОТ",
+            fg="#fde047",
+            bg="#1a201c",
+            font=("Segoe UI", 22, "bold"),
+        ).pack(pady=(0, 4))
+
+        tk.Label(
+            center,
+            text="Пошаговое разминирование с FPV-дронами и цепными реакциями",
+            fg="#9ca3af",
+            bg="#1a201c",
+            font=("Segoe UI", 10),
+        ).pack(pady=(0, 18))
+
+        body = tk.Frame(center, bg="#232b26", padx=24, pady=24, highlightbackground="#4d7c0f", highlightthickness=2)
+        body.pack()
+
+        # Огромная картинка Пса Патрона слева
+        hero_card = tk.Frame(body, bg="#1a201c", padx=12, pady=12, highlightbackground="#364239", highlightthickness=2)
+        hero_card.pack(side=tk.LEFT, padx=(0, 24))
+        tk.Label(hero_card, image=self.patron_hero_img, bg="#1a201c").pack()
+        tk.Label(
+            hero_card,
+            text="ПАТРОН НА СВЯЗИ",
+            fg="#84cc16",
+            bg="#1a201c",
+            font=("Consolas", 11, "bold"),
+            pady=4,
+        ).pack()
+
+        # Правая колонка с кнопками
+        controls = tk.Frame(body, bg="#232b26")
+        controls.pack(side=tk.LEFT, fill=tk.Y)
+
+        tk.Label(
+            controls,
+            text="СЛОЖНОСТЬ:",
+            fg="#d1d5db",
+            bg="#232b26",
+            font=("Segoe UI", 9, "bold"),
+            anchor="w",
+        ).pack(fill=tk.X, pady=(0, 4))
+
+        self.menu_diff_var = tk.StringVar(value=self.difficulty_key)
+        diff_row = tk.Frame(controls, bg="#232b26")
+        diff_row.pack(fill=tk.X, pady=(0, 14))
+        for key, label in (("easy", "8×8"), ("normal", "10×10"), ("hard", "12×12")):
+            tk.Radiobutton(
+                diff_row,
+                text=label,
+                variable=self.menu_diff_var,
+                value=key,
+                indicatoron=False,
+                bg="#364239",
+                selectcolor="#4d7c0f",
+                fg="#ffffff",
+                activebackground="#4c5c50",
+                activeforeground="#ffffff",
+                relief=tk.FLAT,
+                font=("Segoe UI", 10, "bold"),
+                padx=12,
+                pady=6,
+                takefocus=0,
+            ).pack(side=tk.LEFT, padx=3)
+
+        tk.Button(
+            controls,
+            text="▶  ИГРАТЬ",
+            command=lambda: self.start_game(self.menu_diff_var.get()),
+            bg="#65a30d",
+            fg="#ffffff",
+            activebackground="#84cc16",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 14, "bold"),
+            width=20,
+            pady=10,
+        ).pack(pady=(0, 10))
+
+        for text, cmd, bg in (
+            ("Настройки звука", self._show_sound_settings, "#1e3a5f"),
+            ("?  Обучалка", self._show_tutorial, "#364239"),
+            ("Рекорды (Top-5)", self._show_scores, "#713f12"),
+            ("[ ] Полный экран (F11)", self._toggle_fullscreen, "#364239"),
+        ):
+            tk.Button(
+                controls,
+                text=text,
+                command=cmd,
+                bg=bg,
+                fg="#ffffff",
+                activebackground="#4c5c50",
+                relief=tk.FLAT,
+                takefocus=0,
+                font=("Segoe UI", 10, "bold"),
+                width=24,
+                pady=6,
+            ).pack(pady=3)
+
+    def show_menu(self) -> None:
+        self.in_menu = True
+        if self.audio is not None:
+            self.audio.stop_drone_loop()
+        self.game_frame.pack_forget()
+        self.menu_frame.pack(fill=tk.BOTH, expand=True)
+
+    def start_game(self, difficulty_key: str) -> None:
+        self.in_menu = False
+        self.menu_frame.pack_forget()
+        self.game_frame.pack(fill=tk.BOTH, expand=True)
+        self.new_game(difficulty_key)
+
     def _build_ui(self) -> None:
+        self.game_frame = tk.Frame(self.root, bg="#1a201c")
+
         # Верхняя панель
-        top = tk.Frame(self.root, bg="#232b26", padx=12, pady=8)
+        top = tk.Frame(self.game_frame, bg="#232b26", padx=12, pady=8)
         top.pack(fill=tk.X)
 
         self.hp_frame = tk.Frame(top, bg="#232b26")
@@ -206,8 +331,22 @@ class PatronGameApp:
             pady=3,
         ).pack(side=tk.LEFT, padx=(6, 0))
 
+        tk.Button(
+            btn_frame,
+            text="Меню",
+            command=self.show_menu,
+            bg="#374151",
+            fg="#ffffff",
+            activebackground="#4b5563",
+            relief=tk.FLAT,
+            takefocus=0,
+            font=("Segoe UI", 9, "bold"),
+            padx=8,
+            pady=3,
+        ).pack(side=tk.LEFT, padx=(4, 0))
+
         # Контейнер игрового поля (центрирует поле при растягивании окна)
-        self.board_container = tk.Frame(self.root, bg="#1a201c")
+        self.board_container = tk.Frame(self.game_frame, bg="#1a201c")
         self.board_container.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
 
         self.canvas = tk.Canvas(
@@ -225,7 +364,7 @@ class PatronGameApp:
             value="WASD/Стрелки или ЛКМ — шаг | ПКМ — флаг | Пробел — ждать | B — гавкнуть | M — звук"
         )
         tk.Label(
-            self.root,
+            self.game_frame,
             textvariable=self.hint_var,
             fg="#9ca3af",
             bg="#1a201c",
@@ -342,6 +481,54 @@ class PatronGameApp:
             relief=tk.FLAT, font=("Segoe UI", 10, "bold"), padx=16, pady=5
         ).pack(pady=(0, 12))
 
+    def _show_sound_settings(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("Настройки звука — Пёс Патрон")
+        win.configure(bg="#1a201c")
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        tk.Label(
+            win, text="НАСТРОЙКИ ЗВУКА",
+            fg="#fde047", bg="#1a201c", font=("Segoe UI", 13, "bold"), pady=10
+        ).pack()
+
+        b_var = tk.IntVar(value=self.audio.vol_battle if self.audio else 36)
+        d_var = tk.IntVar(value=self.audio.vol_drone if self.audio else 65)
+        s_var = tk.IntVar(value=self.audio.vol_sfx if self.audio else 95)
+
+        def apply_vols(*_args: object) -> None:
+            if self.audio is not None:
+                self.audio.set_volumes(b_var.get(), d_var.get(), s_var.get())
+
+        for title, var in (
+            ("Фоновые звуки боя", b_var),
+            ("Гул FPV-дронов", d_var),
+            ("Взрывы и лай Патрона", s_var),
+        ):
+            row = tk.Frame(win, bg="#232b26", padx=14, pady=8)
+            row.pack(fill=tk.X, padx=14, pady=4)
+            tk.Label(row, text=title, fg="#e5e7eb", bg="#232b26", font=("Segoe UI", 10, "bold"), anchor="w").pack(fill=tk.X)
+            tk.Scale(
+                row, from_=0, to=100, orient=tk.HORIZONTAL, variable=var, command=apply_vols,
+                bg="#232b26", fg="#86efac", troughcolor="#1a201c", highlightthickness=0, length=260
+            ).pack()
+
+        btn_row = tk.Frame(win, bg="#1a201c")
+        btn_row.pack(pady=10)
+        tk.Button(
+            btn_row,
+            text="Вкл/Выкл звук (M)",
+            command=self._toggle_mute,
+            bg="#1e3a5f", fg="#ffffff", relief=tk.FLAT, font=("Segoe UI", 9, "bold"), padx=12, pady=5
+        ).pack(side=tk.LEFT, padx=6)
+        tk.Button(
+            btn_row,
+            text="Готово",
+            command=win.destroy,
+            bg="#4d7c0f", fg="#ffffff", relief=tk.FLAT, font=("Segoe UI", 9, "bold"), padx=16, pady=5
+        ).pack(side=tk.LEFT, padx=6)
+
     def _show_scores(self) -> None:
         win = tk.Toplevel(self.root)
         win.title("Рекорды — Пёс Патрон")
@@ -404,6 +591,25 @@ class PatronGameApp:
         kc = event.keycode
         ks = event.keysym.lower()
 
+        if kc == 77 or ks in ("m", "cyrillic_softsign"):
+            self._toggle_mute()
+            return
+        if kc == 122 or ks == "f11":
+            self._toggle_fullscreen()
+            return
+        if kc == 27 or ks == "escape":
+            if self.is_fullscreen:
+                self._toggle_fullscreen()
+            return
+        if kc in (112, 72) or ks in ("f1", "h", "cyrillic_er"):
+            self._show_tutorial()
+            return
+
+        if self.in_menu:
+            if kc in (13, 32) or ks in ("return", "space"):
+                self.start_game(self.menu_diff_var.get())
+            return
+
         if kc in (38, 87) or ks in ("up", "w", "cyrillic_tse"):
             self._try_move(-1, 0)
         elif kc in (40, 83) or ks in ("down", "s", "cyrillic_yeru"):
@@ -420,21 +626,12 @@ class PatronGameApp:
             self.new_game(self.difficulty_key)
         elif kc == 66 or ks in ("b", "cyrillic_i"):
             self._manual_bark()
-        elif kc == 77 or ks in ("m", "cyrillic_softsign"):
-            self._toggle_mute()
         elif kc == 49 or ks == "1":
             self.new_game("easy")
         elif kc == 50 or ks == "2":
             self.new_game("normal")
         elif kc == 51 or ks == "3":
             self.new_game("hard")
-        elif kc == 122 or ks == "f11":
-            self._toggle_fullscreen()
-        elif kc == 27 or ks == "escape":
-            if self.is_fullscreen:
-                self._toggle_fullscreen()
-        elif kc in (112, 72) or ks in ("f1", "h", "cyrillic_er"):
-            self._show_tutorial()
 
     def _sync_drone_sound(self) -> None:
         if self.audio is None:
