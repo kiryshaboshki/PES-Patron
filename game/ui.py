@@ -379,8 +379,12 @@ class PatronGameApp:
                 image=self.sprites.vest_full if i < self.engine.hp else self.sprites.vest_empty
             )
 
+        pr, pc = self.engine.patron_pos
+        under_patron = self.engine.grid.active_mines_adjacent(pr, pc)
+
         self.stats_var.set(
             f"Мины: {self.engine.grid.remaining_mines}/{self.engine.grid.total_mines}  |  "
+            f"Рядом: {under_patron}  |  "
             f"Ход: {self.engine.turn}  |  "
             f"Отхил: {self.engine.safe_streak}/{SAFE_TILES_FOR_HEAL}  |  "
             f"Очки: {self.engine.score}"
@@ -388,7 +392,6 @@ class PatronGameApp:
 
         self.canvas.delete("all")
         ts = self.tile_size
-        pr, pc = self.engine.patron_pos
 
         for r in range(self.engine.grid.rows):
             for c in range(self.engine.grid.cols):
@@ -463,6 +466,21 @@ class PatronGameApp:
         else:
             p_sprite = self.sprites.patron_left if facing_left else self.sprites.patron_right
         self.canvas.create_image(px, py, image=p_sprite)
+
+        # Бейдж с цифрой мин вокруг Патрона поверх спрайта, чтобы всегда было видно
+        bx0, by0 = pc * ts + 2, pr * ts + 2
+        bx1, by1 = bx0 + 18, by0 + 18
+        badge_bg = "#fef08a" if under_patron > 0 else "#e5e7eb"
+        self.canvas.create_rectangle(
+            bx0, by0, bx1, by1,
+            fill=badge_bg, outline="#1f2937", width=1
+        )
+        self.canvas.create_text(
+            (bx0 + bx1) / 2, (by0 + by1) / 2,
+            text=str(under_patron),
+            fill=NUMBER_COLORS.get(under_patron, "#4b5563"),
+            font=("Consolas", 11, "bold"),
+        )
 
         # FPV-дроны + вектор следующего шага
         for drone in self.engine.drones:
