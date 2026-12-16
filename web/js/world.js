@@ -666,8 +666,8 @@ export class OpenWorld3D {
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
-      } else if (r2 >= 0.090 && r2 < 0.106) {
-        // Сильно снизили шанс Чапмана (5%) и Броника (7%); больше Ключей, Титанов, Грязнульки и Сармата!
+      } else if (r2 >= 0.090 && r2 < 0.0925) {
+        // Маленький шанс спавна редких предметов по карте (~0.25%)
         const roll = hash2D(this.seed + 333, gx, gz);
         if (roll < 0.05) {
           this._spawnSpecialPickup(gx, gz, "chapman", 0x451a03, 0xf59e0b);
@@ -1159,6 +1159,9 @@ export class OpenWorld3D {
   }
 
   _checkPickupsAndMines() {
+    // Во время полёта на большом дроне Патрон высоко в воздухе и не подбирает предметы с земли
+    if (this.megaDroneTimer > 0) return;
+
     // Косточка под лапами
     const t = this.getTile(Math.round(this.px), Math.round(this.pz));
     if (t.hasBone) {
