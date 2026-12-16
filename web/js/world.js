@@ -233,11 +233,16 @@ export class OpenWorld3D {
 
   _buildPickupBox(color1, color2) {
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.28), new THREE.MeshLambertMaterial({ color: color1 }));
-    b.position.y = 0.22;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.10, 0.30), new THREE.MeshBasicMaterial({ color: color2 }));
-    stripe.position.y = 0.26;
-    g.add(b, stripe);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.38), new THREE.MeshLambertMaterial({ color: color1 }));
+    b.position.y = 0.35;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.40), new THREE.MeshBasicMaterial({ color: color2 }));
+    stripe.position.y = 0.40;
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 1.8, 0.14),
+      new THREE.MeshBasicMaterial({ color: color2, transparent: true, opacity: 0.55 })
+    );
+    beam.position.y = 1.1;
+    g.add(b, stripe, beam);
     return g;
   }
 
@@ -658,26 +663,26 @@ export class OpenWorld3D {
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
-      } else if (r2 >= 0.090 && r2 < 0.098) {
-        // Редкие предметы по кнопке: Чапман, Супер-броник, Ключ от FPV, Титаны, Эмо-пати
+      } else if (r2 >= 0.090 && r2 < 0.108) {
+        // Редкие предметы по кнопке: меньше Чапмана, чаще остальные + световой столб
         const roll = hash2D(this.seed + 333, gx, gz);
-        let kind = "chapman";
+        let kind = "superVest";
         let mesh;
-        if (roll < 0.30) {
+        if (roll < 0.12) {
           kind = "chapman";
           mesh = this._buildPickupBox(0x451a03, 0xf59e0b);
-        } else if (roll < 0.52) {
+        } else if (roll < 0.34) {
           kind = "superVest";
           mesh = this._buildPickupBox(0x365314, 0xfacc15);
-        } else if (roll < 0.68) {
+        } else if (roll < 0.56) {
           kind = "droneKey";
-          mesh = this._buildPickupBox(0xfacc15, 0x111827);
-        } else if (roll < 0.84) {
+          mesh = this._buildPickupBox(0xfacc15, 0x38bdf8);
+        } else if (roll < 0.78) {
           kind = "titans";
           mesh = this._buildPickupBox(0x7e22ce, 0xef4444);
         } else {
           kind = "emoParty";
-          mesh = this._buildPickupBox(0xec4899, 0x18181b);
+          mesh = this._buildPickupBox(0xec4899, 0xa855f7);
         }
         mesh.position.set(gx, 0, gz);
         this.scene.add(mesh);
@@ -1716,13 +1721,7 @@ export class OpenWorld3D {
   }
 
   _updateSarmatAndTravis(dt) {
-    this.sarmatAutoTimer -= dt;
-    if (this.sarmatAutoTimer <= 0 && !this.sarmatStrike && !this.travisEvent) {
-      this.sarmatAutoTimer = 90.0;
-      const ang = Math.random() * Math.PI * 2;
-      this._triggerSarmatStrike(this.px + Math.cos(ang) * 14.0, this.pz + Math.sin(ang) * 14.0);
-    }
-
+    // Сармат запускается только по кнопке пульта [T]!
     if (this.sarmatStrike) {
       const s = this.sarmatStrike;
       s.delay -= dt;
@@ -2014,8 +2013,8 @@ export class OpenWorld3D {
     boombox.position.set(this.px + 0.6, 0, this.pz + 1.3);
     this.scene.add(boombox);
 
-    this.partyEvent = { timer: 25.0, gf, boombox };
-    this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ВСЕ ФЛЕКСЯТ!" });
+    this.partyEvent = { timer: 120.0, gf, boombox };
+    this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 2 МИНУТЫ!" });
   }
 
   _updateTitansAndParty(dt) {
