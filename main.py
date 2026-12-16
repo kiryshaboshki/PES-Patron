@@ -1,10 +1,10 @@
 from game.audio import SoundBank
-from game.ui import PatronGameApp
+from game.ui3d import Patron3DApp
 
 
 def main() -> None:
     audio = SoundBank()
-    app = PatronGameApp(audio=audio)
+    app = Patron3DApp(audio=audio)
     app.run()
 
 
