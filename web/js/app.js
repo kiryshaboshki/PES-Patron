@@ -65,7 +65,10 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
       state.hp === 2 ? "linear-gradient(90deg, #ca8a04, #facc15)" :
       "linear-gradient(90deg, #991b1b, #ef4444)";
     hpBarText.textContent = `HP: ${state.hp} / ${state.maxHp}`;
-    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}`;
+    let extra = "";
+    if (state.rebTimer > 0) extra += ` | 🛡️РЭБ: ${Math.ceil(state.rebTimer)}с`;
+    if (state.sarmatDelay > 0) extra += ` | 🚀Сармат: ${Math.ceil(state.sarmatDelay)}с`;
+    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}${extra}`;
     hudSarmat.style.display = state.hasSarmatRemote ? "inline-block" : "none";
 
     if (state.defuseProgress > 0 && state.nearMine) {
@@ -119,6 +122,7 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
 
 function startGame() {
   audio.unlockAndStartBattle();
+  audio.stopSarmatTrack();
   menuScreen.style.display = "none";
   hud.style.display = "flex";
   hintBar.style.display = "block";
@@ -131,6 +135,7 @@ function startGame() {
 function showMenu() {
   world.running = false;
   audio.setDroneLoop(false);
+  audio.stopSarmatTrack();
   crosshair.style.display = "none";
   actionPrompt.style.display = "none";
   if (document.pointerLockElement) document.exitPointerLock();
@@ -205,13 +210,15 @@ document.querySelectorAll("[data-close]").forEach((btn) => {
 const volBattle = document.getElementById("vol-battle");
 const volDrone = document.getElementById("vol-drone");
 const volSfx = document.getElementById("vol-sfx");
+const volConcert = document.getElementById("vol-concert");
 function syncSliders() {
   document.getElementById("lbl-vol-battle").textContent = `${volBattle.value}%`;
   document.getElementById("lbl-vol-drone").textContent = `${volDrone.value}%`;
   document.getElementById("lbl-vol-sfx").textContent = `${volSfx.value}%`;
-  audio.setVolumes(+volBattle.value, +volDrone.value, +volSfx.value);
+  document.getElementById("lbl-vol-concert").textContent = `${volConcert.value}%`;
+  audio.setVolumes(+volBattle.value, +volDrone.value, +volSfx.value, +volConcert.value);
 }
-[volBattle, volDrone, volSfx].forEach((s) => s.addEventListener("input", syncSliders));
+[volBattle, volDrone, volSfx, volConcert].forEach((s) => s.addEventListener("input", syncSliders));
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM") toggleMute();

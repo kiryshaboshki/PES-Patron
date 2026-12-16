@@ -68,6 +68,16 @@ export class OpenWorld3D {
     this.carriedAntiTankMesh.visible = false;
     this.patronGroup.add(this.carriedAntiTankMesh);
 
+    // Защитное поле РЭБ вокруг Патрона
+    this.rebRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.35, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    this.rebRingMesh.rotation.x = -Math.PI / 2;
+    this.rebRingMesh.position.y = 0.06;
+    this.rebRingMesh.visible = false;
+    this.patronGroup.add(this.rebRingMesh);
+
     this.pressed = new Set();
     this.cameraMode = "third"; // "third" | "first"
     this.camYaw = 0.0;
@@ -180,6 +190,28 @@ export class OpenWorld3D {
     );
     ant.position.set(0.1, 0.36, -0.15);
     g.add(body, btn, ant);
+    return g;
+  }
+
+  _buildRebAntennaMesh() {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.14, 0.45),
+      new THREE.MeshLambertMaterial({ color: 0x1e3a5f })
+    );
+    base.position.y = 0.07;
+    const mast = new THREE.Mesh(
+      new THREE.BoxGeometry(0.10, 0.95, 0.10),
+      new THREE.MeshLambertMaterial({ color: 0x64748b })
+    );
+    mast.position.y = 0.55;
+    const dish = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.34, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    dish.position.set(0, 0.95, 0.08);
+    dish.rotation.x = -0.35;
+    g.add(base, mast, dish);
     return g;
   }
 
@@ -374,6 +406,7 @@ export class OpenWorld3D {
       this.scene.remove(g.rocket);
     });
     if (this.sarmatRemotes) this.sarmatRemotes.forEach((r) => this.scene.remove(r.mesh));
+    if (this.rebAntennas) this.rebAntennas.forEach((a) => this.scene.remove(a.mesh));
     if (this.sarmatStrike) {
       this.scene.remove(this.sarmatStrike.ring);
       this.scene.remove(this.sarmatStrike.missile);
@@ -393,9 +426,12 @@ export class OpenWorld3D {
     this.drones = [];
     this.gradStrikes = [];
     this.sarmatRemotes = [];
+    this.rebAntennas = [];
     this.sarmatStrike = null;
     this.travisEvent = null;
     this.hasSarmatRemote = false;
+    this.rebTimer = 0;
+    this.rebRingMesh.visible = false;
     this.particles = [];
 
     this.px = 0;
@@ -481,6 +517,12 @@ export class OpenWorld3D {
         rm.position.set(gx, 0, gz);
         this.scene.add(rm);
         this.sarmatRemotes.push({ x: gx, z: gz, mesh: rm, active: true });
+      } else if (r2 >= 0.087 && r2 < 0.093) {
+        // Редкая антенна РЭБ (~0.6%)
+        const am = this._buildRebAntennaMesh();
+        am.position.set(gx, 0, gz);
+        this.scene.add(am);
+        this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
       } else if (r2 > 0.975) {
         hasBone = true;
       }
@@ -806,6 +848,13 @@ export class OpenWorld3D {
     if (this.status === "playing") {
       if (this.sootTimer > 0) this.sootTimer = Math.max(0, this.sootTimer - dt);
       if (this.biteCooldown > 0) this.biteCooldown = Math.max(0, this.biteCooldown - dt);
+      if (this.rebTimer > 0) {
+        this.rebTimer = Math.max(0, this.rebTimer - dt);
+        this.rebRingMesh.visible = true;
+        this.rebRingMesh.rotation.z += dt * 3.0;
+      } else {
+        this.rebRingMesh.visible = false;
+      }
 
       const turn = (this.pressed.has("KeyE") ? 0 : 0) +
                    (this.pressed.has("ArrowRight") ? 1 : 0) -
@@ -928,6 +977,19 @@ export class OpenWorld3D {
         this.scene.remove(r.mesh);
         this.hasSarmatRemote = true;
         this.cb.onEvent({ kind: "bark", text: "ПУЛЬТ САРМАТА ПОДОБРАН! [T] — ЗАПУСК!" });
+      }
+    }
+
+    // Антенна РЭБ на земле (защита на 60 сек от всех FPV-дронов)
+    for (const a of this.rebAntennas) {
+      if (!a.active) continue;
+      a.mesh.rotation.y += 0.03;
+      if (Math.hypot(a.x - this.px, a.z - this.pz) < 0.95) {
+        a.active = false;
+        this.scene.remove(a.mesh);
+        this.rebTimer = 60.0;
+        this.score += 100;
+        this.cb.onEvent({ kind: "bark", text: "АНТЕННА РЭБ АКТИВНА: 60с ОТ FPV! +100" });
       }
     }
 
@@ -1131,6 +1193,14 @@ export class OpenWorld3D {
 
     const alive = [];
     for (const d of this.drones) {
+      // РЭБ глушит все FPV-дроны!
+      if (this.rebTimer > 0 && Math.hypot(this.px - d.x, this.pz - d.z) < 18.0) {
+        this._spawnExplosionCubes(d.x, d.z, 14);
+        this.scene.remove(d.mesh);
+        this.score += 150;
+        this.cb.onEvent({ kind: "drone_blast", text: "РЭБ ПОДАВИЛ FPV! +150", boomPos: { x: d.x, y: d.y, z: d.z } });
+        continue;
+      }
       d.life -= dt;
       if (d.life <= 0) {
         this.scene.remove(d.mesh);
@@ -1341,8 +1411,9 @@ export class OpenWorld3D {
 
   _triggerSarmatStrike(tx, tz) {
     if (this.sarmatStrike) return;
+    // Площадь взрыва в 3 раза больше (радиус ~17.5 блоков!)
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(5.6, 6.4, 36),
+      new THREE.RingGeometry(16.5, 18.0, 48),
       new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -1351,72 +1422,74 @@ export class OpenWorld3D {
 
     const missile = new THREE.Group();
     const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 4.2, 0.8),
+      new THREE.BoxGeometry(1.4, 7.0, 1.4),
       new THREE.MeshLambertMaterial({ color: 0x374151 })
     );
     const nose = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 1.2, 0.65),
+      new THREE.BoxGeometry(1.1, 2.0, 1.1),
       new THREE.MeshBasicMaterial({ color: 0xef4444 })
     );
-    nose.position.y = -2.4;
+    nose.position.y = -4.0;
     missile.add(body, nose);
-    missile.position.set(tx, 36.0, tz);
+    missile.position.set(tx, 110.0, tz);
     this.scene.add(missile);
 
-    this.sarmatStrike = { x: tx, z: tz, delay: 2.6, ring, missile };
-    this.cb.onEvent({ kind: "sarmat", text: "ЗАПУСК САРМАТА!! БЕГИТЕ!!" });
+    // Прилёт занимает ровно 55 секунд + сразу играет Sicko Mode!
+    this.sarmatStrike = { x: tx, z: tz, delay: 55.0, ring, missile };
+    this.cb.onEvent({ kind: "sarmat_launch", text: "ЗАПУСК САРМАТА! ПРИЛЁТ ЧЕРЕЗ 55с!" });
   }
 
   _updateSarmatAndTravis(dt) {
     this.sarmatAutoTimer -= dt;
     if (this.sarmatAutoTimer <= 0 && !this.sarmatStrike && !this.travisEvent) {
-      this.sarmatAutoTimer = 55.0;
+      this.sarmatAutoTimer = 90.0;
       const ang = Math.random() * Math.PI * 2;
-      this._triggerSarmatStrike(this.px + Math.cos(ang) * 9.0, this.pz + Math.sin(ang) * 9.0);
+      this._triggerSarmatStrike(this.px + Math.cos(ang) * 14.0, this.pz + Math.sin(ang) * 14.0);
     }
 
     if (this.sarmatStrike) {
       const s = this.sarmatStrike;
       s.delay -= dt;
-      s.missile.position.y = Math.max(1.5, s.delay * 14.0);
-      s.ring.rotation.z += dt * 2.0;
+      s.missile.position.y = Math.max(2.0, s.delay * 2.0);
+      s.ring.rotation.z += dt * 1.5;
       if (s.delay <= 0) {
         this.scene.remove(s.ring);
         this.scene.remove(s.missile);
         this.sarmatStrike = null;
 
-        // Огромный взрыв Сармата
-        this._spawnExplosionCubes(s.x, s.z, 65);
-        this.shakeTimer = 0.7;
-        for (let gx = Math.round(s.x) - 4; gx <= Math.round(s.x) + 4; gx++) {
-          for (let gz = Math.round(s.z) - 4; gz <= Math.round(s.z) + 4; gz++) {
-            if (Math.hypot(gx - s.x, gz - s.z) <= 4.2) {
+        // Огромный взрыв Сармата (площадь в 3 раза больше!)
+        this._spawnExplosionCubes(s.x, s.z, 130);
+        this.shakeTimer = 0.9;
+        for (let gx = Math.round(s.x) - 12; gx <= Math.round(s.x) + 12; gx++) {
+          for (let gz = Math.round(s.z) - 12; gz <= Math.round(s.z) + 12; gz++) {
+            if (Math.hypot(gx - s.x, gz - s.z) <= 12.0) {
               const t = this.getTile(gx, gz);
               t.crater = true;
               if (t.groundMesh) t.groundMesh.material = this.materials.crater;
             }
           }
         }
-        // Сносит мины, дронов и машины в огромной области
+        // Сносит мины и ТЦК в радиусе 18 блоков
         for (const m of this.mines) {
-          if (m.active && Math.hypot(m.x - s.x, m.z - s.z) <= 6.5) {
+          if (m.active && Math.hypot(m.x - s.x, m.z - s.z) <= 18.0) {
             m.active = false;
             this.scene.remove(m.mesh);
             this.minesDefused++;
             this.score += 100;
           }
         }
-        if (Math.hypot(this.px - s.x, this.pz - s.z) <= 5.5 && this.py < 1.2) {
+        if (Math.hypot(this.px - s.x, this.pz - s.z) <= 16.0 && this.py < 1.5) {
           this.hp -= 1;
           this.sootTimer = 2.0;
         }
 
-        // Спавн гигантского Трэвиса Скотта для мини-концерта!
+        // Спавн гигантского Трэвиса Скотта (в 3 раза больше!)
         if (this.travisEvent) {
           this.scene.remove(this.travisEvent.mesh);
           if (this.travisEvent.tckBus) this.scene.remove(this.travisEvent.tckBus.mesh);
         }
         const tMesh = this._buildTravisMesh();
+        tMesh.scale.setScalar(3.0);
         tMesh.position.set(s.x, 0, s.z);
         this.scene.add(tMesh);
         this.travisEvent = {
@@ -1428,9 +1501,9 @@ export class OpenWorld3D {
           pickedUp: false,
         };
         this.cb.onEvent({
-          kind: "combo",
-          text: "КОНЦЕРТ ТРЭВИСА СКОТТА! IT'S LIT!! +500",
-          boomPos: { x: s.x, y: 1.4, z: s.z },
+          kind: "sarmat",
+          text: "БАБАХ САРМАТА!! КОНЦЕРТ ТРЭВИСА СКОТТА (30с)! +500",
+          boomPos: { x: s.x, y: 2.0, z: s.z },
         });
         this.score += 500;
       }
@@ -1441,18 +1514,18 @@ export class OpenWorld3D {
       tr.timer += dt;
 
       if (!tr.pickedUp) {
-        // Танец Трэвиса как в ивенте Fortnite
-        tr.mesh.position.y = Math.abs(Math.sin(tr.timer * 7.5)) * 0.65;
-        tr.mesh.rotation.y += dt * 1.8;
+        // Танец гигантского Трэвиса (30 секунд)
+        tr.mesh.position.y = Math.abs(Math.sin(tr.timer * 7.5)) * 1.4;
+        tr.mesh.rotation.y += dt * 1.5;
         if (tr.mesh.userData.armL) {
           tr.mesh.userData.armL.rotation.x = Math.sin(tr.timer * 10) * 0.8 - 0.6;
           tr.mesh.userData.armR.rotation.x = -Math.sin(tr.timer * 10) * 0.8 - 0.9;
         }
 
-        // Через 7.5 сек резко приезжает бусик ТЦК за Трэвисом!
-        if (tr.timer >= 7.5 && !tr.tckBus) {
+        // На 27.5с выезжает бусик ТЦК, чтобы ровно на 30с забрать Трэвиса и выключить песню!
+        if (tr.timer >= 27.5 && !tr.tckBus) {
           const busMesh = this._buildTckVanMesh();
-          const bx = tr.x + 18;
+          const bx = tr.x + 25;
           const bz = tr.z + 6;
           busMesh.position.set(bx, 0, bz);
           this.scene.add(busMesh);
@@ -1465,22 +1538,21 @@ export class OpenWorld3D {
           const dx = tr.x - b.x;
           const dz = tr.z - b.z;
           const dist = Math.hypot(dx, dz) || 1;
-          b.x += (dx / dist) * 10.5 * dt;
-          b.z += (dz / dist) * 10.5 * dt;
+          b.x += (dx / dist) * 11.0 * dt;
+          b.z += (dz / dist) * 11.0 * dt;
           b.mesh.position.set(b.x, 0, b.z);
           b.mesh.rotation.y = Math.atan2(dx, dz);
-          if (dist < 2.2) {
+          if (dist < 3.0) {
             tr.pickedUp = true;
             this.scene.remove(tr.mesh);
-            this.cb.onEvent({ kind: "scream", text: "ТЦК ЗАБРАЛИ ТРЭВИСА СКОТТА!!" });
+            this.cb.onEvent({ kind: "sarmat_end", text: "ТЦК ЗАБРАЛИ ТРЭВИСА СКОТТА!!" });
           }
         }
       } else if (tr.tckBus) {
-        // Бусик увозит Трэвиса в закат
         const b = tr.tckBus;
-        b.x -= 11.0 * dt;
+        b.x -= 12.0 * dt;
         b.mesh.position.set(b.x, 0, b.z);
-        if (tr.timer >= 13.0) {
+        if (tr.timer >= 35.0) {
           this.scene.remove(b.mesh);
           this.travisEvent = null;
         }
@@ -1510,6 +1582,8 @@ export class OpenWorld3D {
       nearUhilyant: Boolean(this._findNearestUhilyant(2.5)),
       defuseProgress: this.defuseProgress,
       hasSarmatRemote: this.hasSarmatRemote,
+      rebTimer: this.rebTimer,
+      sarmatDelay: this.sarmatStrike ? this.sarmatStrike.delay : 0,
       cameraMode: this.cameraMode,
     });
   }
