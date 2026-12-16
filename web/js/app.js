@@ -27,6 +27,7 @@ const hpBarText = document.getElementById("hp-bar-text");
 const defuseWrap = document.getElementById("defuse-wrap");
 const defuseFill = document.getElementById("defuse-fill");
 const hudStats = document.getElementById("hud-stats");
+const hudChoke = document.getElementById("hud-choke");
 const hudSarmat = document.getElementById("hud-sarmat");
 const hudCam = document.getElementById("hud-cam");
 const hudMute = document.getElementById("hud-mute");
@@ -82,6 +83,7 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
     hudStats.textContent = `Мины: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}${extra}`;
     const inv = state.inventory || {};
     hudSarmat.style.display = inv.sarmat > 0 ? "inline-block" : "none";
+    hudChoke.style.display = state.partyTimer > 0 ? "inline-block" : "none";
 
     const setBtn = (btn, label, count) => {
       btn.textContent = `${label}: ${count || 0}`;
@@ -216,6 +218,7 @@ document.getElementById("btn-tutorial").onclick = () => (document.getElementById
 document.getElementById("btn-scores").onclick = openScores;
 document.getElementById("btn-fullscreen").onclick = toggleFullscreen;
 
+hudChoke.onclick = () => world.chokeParty();
 hudSarmat.onclick = () => world.launchSarmatFromRemote();
 invSarmat.onclick = () => world.launchSarmatFromRemote();
 invChapman.onclick = () => world.useChapman();

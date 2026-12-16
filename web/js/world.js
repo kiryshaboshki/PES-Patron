@@ -822,6 +822,8 @@ export class OpenWorld3D {
         this.useTitansBattle();
       } else if (e.code === "KeyP") {
         this.useEmoParty();
+      } else if (e.code === "KeyN") {
+        this.chokeParty();
       } else if (e.code === "KeyV") {
         this.toggleCameraMode();
       } else if (e.code === "KeyB") {
@@ -2025,8 +2027,22 @@ export class OpenWorld3D {
     boombox.position.set(this.px + 0.6, 0, this.pz + 1.3);
     this.scene.add(boombox);
 
-    this.partyEvent = { timer: 120.0, gf, boombox };
+    this.partyEvent = { timer: 120.0, gf, boombox, extracting: false, tckBus: null };
     this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 2 МИНУТЫ!" });
+  }
+
+  chokeParty() {
+    if (this.status !== "playing" || !this.partyEvent || this.partyEvent.extracting) return;
+    const pe = this.partyEvent;
+    pe.extracting = true;
+    this.scene.remove(pe.boombox);
+    const busMesh = this._buildTckVanMesh();
+    const bx = pe.gf.position.x + 18;
+    const bz = pe.gf.position.z + 6;
+    busMesh.position.set(bx, 0, bz);
+    this.scene.add(busMesh);
+    pe.tckBus = { x: bx, z: bz, mesh: busMesh, picked: false, outTimer: 0 };
+    this.cb.onEvent({ kind: "party_end", text: "ЗАДУШНИЛИ ТУСУ! ТЦК ЕДУТ ЗА ГРЯЗНУЛЬКОЙ!" });
   }
 
   _updateTitansAndParty(dt) {
@@ -2103,20 +2119,46 @@ export class OpenWorld3D {
 
     if (this.partyEvent) {
       const pe = this.partyEvent;
-      pe.timer -= dt;
-      // Грязнулька рядом с Патроном и танцует под колонку!
-      pe.gf.position.set(
-        this.px + Math.cos(performance.now() * 0.004) * 1.3,
-        Math.abs(Math.sin(performance.now() * 0.016)) * 0.45,
-        this.pz + Math.sin(performance.now() * 0.004) * 1.3
-      );
-      pe.gf.rotation.y += dt * 4.5;
-      pe.boombox.scale.setScalar(1.0 + Math.abs(Math.sin(performance.now() * 0.02)) * 0.18);
-      if (pe.timer <= 0) {
-        this.scene.remove(pe.gf);
-        this.scene.remove(pe.boombox);
-        this.partyEvent = null;
-        this.cb.onEvent({ kind: "party_end", text: "ТУСА ЗАКОНЧИЛАСЬ!" });
+      if (pe.extracting && pe.tckBus) {
+        const b = pe.tckBus;
+        if (!b.picked) {
+          const dx = pe.gf.position.x - b.x;
+          const dz = pe.gf.position.z - b.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          b.x += (dx / dist) * 11.5 * dt;
+          b.z += (dz / dist) * 11.5 * dt;
+          b.mesh.position.set(b.x, 0, b.z);
+          b.mesh.rotation.y = Math.atan2(dx, dz);
+          if (dist < 2.2) {
+            b.picked = true;
+            this.scene.remove(pe.gf);
+            this.cb.onEvent({ kind: "scream", text: "ТЦК ЗАБРАЛИ ГРЯЗНУЛЬКУ!!" });
+          }
+        } else {
+          b.outTimer += dt;
+          b.x -= 12.0 * dt;
+          b.mesh.position.set(b.x, 0, b.z);
+          if (b.outTimer >= 3.0) {
+            this.scene.remove(b.mesh);
+            this.partyEvent = null;
+          }
+        }
+      } else {
+        pe.timer -= dt;
+        // Грязнулька рядом с Патроном и танцует под колонку!
+        pe.gf.position.set(
+          this.px + Math.cos(performance.now() * 0.004) * 1.3,
+          Math.abs(Math.sin(performance.now() * 0.016)) * 0.45,
+          this.pz + Math.sin(performance.now() * 0.004) * 1.3
+        );
+        pe.gf.rotation.y += dt * 4.5;
+        pe.boombox.scale.setScalar(1.0 + Math.abs(Math.sin(performance.now() * 0.02)) * 0.18);
+        if (pe.timer <= 0) {
+          this.scene.remove(pe.gf);
+          this.scene.remove(pe.boombox);
+          this.partyEvent = null;
+          this.cb.onEvent({ kind: "party_end", text: "ТУСА ЗАКОНЧИЛАСЬ!" });
+        }
       }
     }
   }
@@ -2146,7 +2188,7 @@ export class OpenWorld3D {
       rebTimer: this.rebTimer,
       superVestTimer: this.superVestTimer,
       megaDroneTimer: this.megaDroneTimer,
-      partyTimer: this.partyEvent ? this.partyEvent.timer : 0,
+      partyTimer: this.partyEvent && !this.partyEvent.extracting ? this.partyEvent.timer : 0,
       titansTimer: this.titansEvent && !this.titansEvent.finished ? Math.max(0, 60 - this.titansEvent.timer) : 0,
       sarmatDelay: this.sarmatStrike ? this.sarmatStrike.delay : 0,
       inventory: this.inventory,
