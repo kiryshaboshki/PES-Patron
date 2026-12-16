@@ -618,12 +618,16 @@ export class OpenWorld3D {
       u.mesh.position.y = 0.22;
       this.score += 300;
       this.uhilyantyScore++;
-      this.cb.onEvent({ kind: "scream", text: "УХИЛЯНТ ПОВЕРЖЕН И КРУТИТСЯ! +300" });
+      const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
+      const phrase = memes[Math.floor(Math.random() * memes.length)];
+      this.cb.onEvent({ kind: "scream", text: `${phrase} (+300)` });
     } else if (u.bites >= 3) {
       u.panicTimer = 4.0;
       this.score += 120;
       this.uhilyantyScore++;
-      this.cb.onEvent({ kind: "scream", text: `УКУС ${u.bites}/5: АААААА!! +120` });
+      const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
+      const phrase = memes[Math.floor(Math.random() * memes.length)];
+      this.cb.onEvent({ kind: "scream", text: `${phrase} (${u.bites}/5) +120` });
     } else {
       u.panicTimer = 2.0;
       this.score += 80;
