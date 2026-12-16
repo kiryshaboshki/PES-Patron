@@ -11,9 +11,9 @@ export class OpenWorld3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6ba3be);
-    this.scene.fog = new THREE.Fog(0x6ba3be, 16, 42);
+    this.scene.fog = new THREE.Fog(0x6ba3be, 28, 72);
 
-    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 90);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 150);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -511,14 +511,14 @@ export class OpenWorld3D {
       } else if (r2 >= 0.070 && r2 < 0.082) {
         // Противотанковая мина ТМ-62 (~1.2%)
         this._spawnMineEntity(gx + (r1 - 0.5) * 0.3, gz + (r2 - 0.5) * 0.3, "antitank");
-      } else if (r2 >= 0.082 && r2 < 0.087) {
-        // Редкий пульт запуска Сармата (~0.5%)
+      } else if (r2 >= 0.082 && r2 < 0.0832) {
+        // Очень редкий пульт запуска Сармата (~0.12%)
         const rm = this._buildSarmatRemoteMesh();
         rm.position.set(gx, 0, gz);
         this.scene.add(rm);
         this.sarmatRemotes.push({ x: gx, z: gz, mesh: rm, active: true });
-      } else if (r2 >= 0.087 && r2 < 0.093) {
-        // Редкая антенна РЭБ (~0.6%)
+      } else if (r2 >= 0.087 && r2 < 0.0885) {
+        // Очень редкая антенна РЭБ (~0.15%)
         const am = this._buildRebAntennaMesh();
         am.position.set(gx, 0, gz);
         this.scene.add(am);
@@ -541,17 +541,17 @@ export class OpenWorld3D {
     };
   }
 
-  _spawnMineEntity(x, z, kind = "lepestok") {
+  _spawnMineEntity(x, z, kind = "lepestok", placedByPatron = false) {
     const mesh = kind === "antitank" ? this._buildAntiTankMesh() : this._buildLepestokMesh();
     mesh.scale.setScalar(kind === "antitank" ? 0.68 : 0.62);
     mesh.position.set(x, 0.0, z);
     mesh.rotation.y = Math.random() * Math.PI * 2;
     this.scene.add(mesh);
-    this.mines.push({ x, z, kind, mesh, active: true });
+    this.mines.push({ x, z, kind, placedByPatron, mesh, active: true });
   }
 
   _syncVisibleTiles(cx, cz) {
-    const R = 14;
+    const R = 22;
     const needed = new Set();
     for (let gx = cx - R; gx <= cx + R; gx++) {
       for (let gz = cz - R; gz <= cz + R; gz++) {
@@ -791,8 +791,8 @@ export class OpenWorld3D {
       this.carriedMineKind = null;
       this.carriedLepestokMesh.visible = false;
       this.carriedAntiTankMesh.visible = false;
-      this._spawnMineEntity(dropX, dropZ, "lepestok");
-      this.cb.onEvent({ kind: "bark", text: "ЛЕПЕСТОК ПОЛОЖЕН!" });
+      this._spawnMineEntity(dropX, dropZ, "lepestok", true);
+      this.cb.onEvent({ kind: "bark", text: "ЛОВУШКА ДЛЯ ТЦК ПОЛОЖЕНА!" });
       return;
     }
 
@@ -1043,15 +1043,15 @@ export class OpenWorld3D {
         );
       }
 
-      // Наезд машины ТЦК ТОЛЬКО на противотанковую мину (ТМ-62)!
+      // Машина ТЦК взрывается ТОЛЬКО на минах, которые Патрон подержал в зубах и подложил!
       let blown = false;
       for (const m of this.mines) {
-        if (!m.active || m.kind !== "antitank") continue;
-        if (Math.hypot(m.x - v.x, m.z - v.z) < 1.25) {
+        if (!m.active || !m.placedByPatron) continue;
+        if (Math.hypot(m.x - v.x, m.z - v.z) < 1.35) {
           blown = true;
           this.tckBlown++;
           this.score += 500;
-          this._explodeMine(m, "combo", "ТЦК ПОДОРВАЛСЯ НА ПТ-МИНЕ! +500");
+          this._explodeMine(m, "combo", "ТЦК ПОДОРВАЛСЯ НА ТВОЕЙ МИНЕ! +500");
           this._spawnExplosionCubes(v.x, v.z, 32);
           this.scene.remove(v.mesh);
           break;
