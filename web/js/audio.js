@@ -22,6 +22,10 @@ export class SoundManager {
     this.partyAudio.loop = false;
     this.partyAudio.volume = this.volConcert;
 
+    this.titanAudio = new Audio("assets/sfx/titan_battle.mp3");
+    this.titanAudio.loop = false;
+    this.titanAudio.volume = this.volConcert;
+
     this.sfxTemplates = {
       bark: "assets/sfx/bark.mp3",
       lose: "assets/sfx/lose_bark.mp3",
@@ -54,6 +58,7 @@ export class SoundManager {
     this.droneAudio.volume = this.muted ? 0 : this.volDrone;
     this.concertAudio.volume = this.muted ? 0 : this.volConcert;
     this.partyAudio.volume = this.muted ? 0 : this.volConcert;
+    this.titanAudio.volume = this.muted ? 0 : this.volConcert;
   }
 
   toggleMute() {
@@ -63,15 +68,29 @@ export class SoundManager {
       this.droneAudio.pause();
       this.concertAudio.pause();
       this.partyAudio.pause();
+      this.titanAudio.pause();
       this.dronePlaying = false;
     } else {
       this.battleAudio.volume = this.volBattle;
       this.droneAudio.volume = this.volDrone;
       this.concertAudio.volume = this.volConcert;
       this.partyAudio.volume = this.volConcert;
+      this.titanAudio.volume = this.volConcert;
       this.battleAudio.play().catch(() => {});
     }
     return this.muted;
+  }
+
+  playTitanTrack() {
+    if (this.muted) return;
+    this.titanAudio.currentTime = 0;
+    this.titanAudio.volume = this.volConcert;
+    this.titanAudio.play().catch(() => {});
+  }
+
+  stopTitanTrack() {
+    this.titanAudio.pause();
+    this.titanAudio.currentTime = 0;
   }
 
   playPartyTrack() {
@@ -86,9 +105,9 @@ export class SoundManager {
     this.partyAudio.currentTime = 0;
   }
 
-  playSarmatTrack() {
+  playSarmatTrack(startSec = 0) {
     if (this.muted) return;
-    this.concertAudio.currentTime = 0;
+    this.concertAudio.currentTime = startSec;
     this.concertAudio.volume = this.volConcert;
     this.concertAudio.play().catch(() => {});
   }
@@ -138,9 +157,15 @@ export class SoundManager {
     } else if (kind === "chain_explosion" || kind === "combo" || kind === "grad") {
       this.playOneShot("combo_explosion");
     } else if (kind === "sarmat_launch") {
-      this.playSarmatTrack();
+      this.playSarmatTrack(0);
+    } else if (kind === "sarmat_drop58") {
+      this.playSarmatTrack(58);
     } else if (kind === "sarmat_end") {
       this.stopSarmatTrack();
+    } else if (kind === "titan_start") {
+      this.playTitanTrack();
+    } else if (kind === "titan_end") {
+      this.stopTitanTrack();
     } else if (kind === "party_start") {
       this.playPartyTrack();
     } else if (kind === "party_end") {

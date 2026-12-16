@@ -1704,7 +1704,7 @@ export class OpenWorld3D {
     this._triggerSarmatStrike(tx, tz);
   }
 
-  _triggerSarmatStrike(tx, tz) {
+  _triggerSarmatStrike(tx, tz, delaySec = 55.0, startDrop58 = false, killZelensky = false) {
     if (this.sarmatStrike) return;
     // Площадь взрыва в 3 раза больше (радиус ~17.5 блоков!)
     const ring = new THREE.Mesh(
@@ -1726,12 +1726,16 @@ export class OpenWorld3D {
     );
     nose.position.y = -4.0;
     missile.add(body, nose);
-    missile.position.set(tx, 110.0, tz);
+    missile.position.set(tx, delaySec * 2.0, tz);
     this.scene.add(missile);
 
-    // Прилёт занимает ровно 55 секунд + сразу играет Sicko Mode!
-    this.sarmatStrike = { x: tx, z: tz, delay: 55.0, ring, missile };
-    this.cb.onEvent({ kind: "sarmat_launch", text: "ЗАПУСК САРМАТА! ПРИЛЁТ ЧЕРЕЗ 55с!" });
+    this.sarmatStrike = { x: tx, z: tz, delay: delaySec, killZelensky, ring, missile };
+    this.cb.onEvent({
+      kind: startDrop58 ? "sarmat_drop58" : "sarmat_launch",
+      text: startDrop58
+        ? "ПУТИН НАЖАЛ КРАСНУЮ КНОПКУ!! МОМЕНТАЛЬНЫЙ САРМАТ!"
+        : "ЗАПУСК САРМАТА! ПРИЛЁТ ЧЕРЕЗ 55с!",
+    });
   }
 
   _updateSarmatAndTravis(dt) {
@@ -1770,6 +1774,13 @@ export class OpenWorld3D {
         if (Math.hypot(this.px - s.x, this.pz - s.z) <= 16.0 && this.py < 1.5) {
           this.hp -= 1;
           this.sootTimer = 2.0;
+        }
+
+        if (s.killZelensky && this.titansEvent) {
+          if (this.titansEvent.zelensky) this.scene.remove(this.titansEvent.zelensky);
+          if (this.titansEvent.putin) this.scene.remove(this.titansEvent.putin);
+          this.titansEvent = null;
+          this.score += 1500;
         }
 
         // Спавн гигантского Трэвиса Скотта (в 3 раза больше!)
@@ -2009,7 +2020,7 @@ export class OpenWorld3D {
       zelensky,
       finished: false,
     };
-    this.cb.onEvent({ kind: "combo", text: "БИТВА ТИТАНОВ (60с): ПУТИН vs ЗЕЛЕНСКИЙ!" });
+    this.cb.onEvent({ kind: "titan_start", text: "БИТВА ТИТАНОВ (60с): ПУТИН vs ЗЕЛЕНСКИЙ!" });
   }
 
   useEmoParty() {
@@ -2029,6 +2040,17 @@ export class OpenWorld3D {
 
     this.partyEvent = { timer: 120.0, gf, boombox, extracting: false, tckBus: null };
     this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 2 МИНУТЫ!" });
+
+    // Секрет: если во время Битвы Титанов включить тусу — побеждает Зеленский, но Путин жмёт Красную Кнопку!
+    if (this.titansEvent && !this.titansEvent.finished) {
+      const te = this.titansEvent;
+      te.finished = true;
+      this.scene.remove(te.putin);
+      te.putin = null;
+      this._spawnExplosionCubes(te.cx - 5.5, te.cz, 30);
+      this.cb.onEvent({ kind: "titan_end", text: "ЗЕЛЕНСКИЙ ПОБЕДИЛ... НО ПУТИН УСПЕЛ НАЖАТЬ КРАСНУЮ КНОПКУ!" });
+      this._triggerSarmatStrike(te.cx + 5.5, te.cz, 1.3, true, true);
+    }
   }
 
   chokeParty() {
@@ -2096,12 +2118,12 @@ export class OpenWorld3D {
           te.zelensky = null;
           this.score += 1000;
           this.cb.onEvent({
-            kind: "combo",
+            kind: "titan_end",
             text: "ПУТИН ПОБЕДИЛ! ФОРТНАЙТ ЭМОЦИЯ! +1000",
             boomPos: { x: te.cx + 5.5, y: 3.0, z: te.cz },
           });
         }
-      } else {
+      } else if (te.putin) {
         // Путин танцует эмоцию из Fortnite (6 секунд)
         const ft = te.timer - 60.0;
         te.putin.position.y = Math.abs(Math.sin(ft * 9.0)) * 1.1;

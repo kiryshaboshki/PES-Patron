@@ -150,6 +150,7 @@ function startGame() {
   audio.unlockAndStartBattle();
   audio.stopSarmatTrack();
   audio.stopPartyTrack();
+  audio.stopTitanTrack();
   menuScreen.style.display = "none";
   hud.style.display = "flex";
   invBar.style.display = "flex";
@@ -165,6 +166,7 @@ function showMenu() {
   audio.setDroneLoop(false);
   audio.stopSarmatTrack();
   audio.stopPartyTrack();
+  audio.stopTitanTrack();
   crosshair.style.display = "none";
   actionPrompt.style.display = "none";
   if (document.pointerLockElement) document.exitPointerLock();
