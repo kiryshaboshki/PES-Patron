@@ -563,8 +563,7 @@ export class OpenWorld3D {
     this.travisEvent = null;
     this.titansEvent = null;
     this.partyEvent = null;
-    this.hasSarmatRemote = false;
-    this.inventory = { chapman: 0, superVest: 0, droneKey: 0, titans: 0, emoParty: 0 };
+    this.inventory = { sarmat: 0, chapman: 0, superVest: 0, droneKey: 0, titans: 0, emoParty: 0 };
     this.rebTimer = 0;
     this.superVestTimer = 0;
     this.megaDroneTimer = 0;
@@ -608,6 +607,10 @@ export class OpenWorld3D {
     this._syncVisibleTiles(0, 0);
     this._spawnTckVan();
     this._spawnUhilyant();
+    // Стартовые редкие предметы неподалёку, чтобы сразу можно было затестить все механики
+    this._spawnSpecialPickup(6, 5, "droneKey", 0xfacc15, 0x38bdf8);
+    this._spawnSpecialPickup(-6, 5, "titans", 0x7e22ce, 0xef4444);
+    this._spawnSpecialPickup(5, -6, "emoParty", 0xec4899, 0xa855f7);
     this._emitHud();
   }
 
@@ -663,30 +666,25 @@ export class OpenWorld3D {
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
-      } else if (r2 >= 0.090 && r2 < 0.108) {
-        // Редкие предметы по кнопке: меньше Чапмана, чаще остальные + световой столб
+      } else if (r2 >= 0.090 && r2 < 0.106) {
+        // Сильно снизили шанс Чапмана (5%) и Броника (7%); больше Ключей, Титанов, Грязнульки и Сармата!
         const roll = hash2D(this.seed + 333, gx, gz);
-        let kind = "superVest";
-        let mesh;
-        if (roll < 0.12) {
-          kind = "chapman";
-          mesh = this._buildPickupBox(0x451a03, 0xf59e0b);
-        } else if (roll < 0.34) {
-          kind = "superVest";
-          mesh = this._buildPickupBox(0x365314, 0xfacc15);
-        } else if (roll < 0.56) {
-          kind = "droneKey";
-          mesh = this._buildPickupBox(0xfacc15, 0x38bdf8);
-        } else if (roll < 0.78) {
-          kind = "titans";
-          mesh = this._buildPickupBox(0x7e22ce, 0xef4444);
+        if (roll < 0.05) {
+          this._spawnSpecialPickup(gx, gz, "chapman", 0x451a03, 0xf59e0b);
+        } else if (roll < 0.12) {
+          this._spawnSpecialPickup(gx, gz, "superVest", 0x365314, 0xfacc15);
+        } else if (roll < 0.37) {
+          this._spawnSpecialPickup(gx, gz, "droneKey", 0xfacc15, 0x38bdf8);
+        } else if (roll < 0.62) {
+          this._spawnSpecialPickup(gx, gz, "titans", 0x7e22ce, 0xef4444);
+        } else if (roll < 0.87) {
+          this._spawnSpecialPickup(gx, gz, "emoParty", 0xec4899, 0xa855f7);
         } else {
-          kind = "emoParty";
-          mesh = this._buildPickupBox(0xec4899, 0xa855f7);
+          const rm = this._buildSarmatRemoteMesh();
+          rm.position.set(gx, 0, gz);
+          this.scene.add(rm);
+          this.sarmatRemotes.push({ x: gx, z: gz, mesh: rm, active: true });
         }
-        mesh.position.set(gx, 0, gz);
-        this.scene.add(mesh);
-        this.specialPickups.push({ x: gx, z: gz, kind, mesh, active: true });
       } else if (r2 > 0.975) {
         hasBone = true;
       }
@@ -703,6 +701,13 @@ export class OpenWorld3D {
       groundMesh: null,
       boneMesh: null,
     };
+  }
+
+  _spawnSpecialPickup(gx, gz, kind, col1, col2) {
+    const mesh = this._buildPickupBox(col1, col2);
+    mesh.position.set(gx, 0, gz);
+    this.scene.add(mesh);
+    this.specialPickups.push({ x: gx, z: gz, kind, mesh, active: true });
   }
 
   _spawnMineEntity(x, z, kind = "lepestok", placedByPatron = false) {
@@ -1172,14 +1177,14 @@ export class OpenWorld3D {
       }
     }
 
-    // Пульт Сармата на земле
+    // Пульт Сармата на земле (копится в счётчик!)
     for (const r of this.sarmatRemotes) {
       if (!r.active) continue;
       r.mesh.rotation.y += 0.05;
       if (Math.hypot(r.x - this.px, r.z - this.pz) < 0.95) {
         r.active = false;
         this.scene.remove(r.mesh);
-        this.hasSarmatRemote = true;
+        this.inventory.sarmat = (this.inventory.sarmat || 0) + 1;
         this.cb.onEvent({ kind: "bark", text: "ПУЛЬТ САРМАТА ПОДОБРАН! [T] — ЗАПУСК!" });
       }
     }
@@ -1259,14 +1264,17 @@ export class OpenWorld3D {
       }
       v.mesh.position.y = 0;
 
-      if (v.targetUhilyant) {
+      if (v.targetUhilyant && this.uhilyanty.includes(v.targetUhilyant)) {
         const u = v.targetUhilyant;
         const dx = u.x - v.x;
         const dz = u.z - v.z;
-        v.yaw = Math.atan2(dx, dz);
-        v.x += Math.sin(v.yaw) * 8.5 * dt;
-        v.z += Math.cos(v.yaw) * 8.5 * dt;
+        if (Math.hypot(dx, dz) > 0.5) {
+          v.yaw = Math.atan2(dx, dz);
+          v.x += Math.sin(v.yaw) * 8.5 * dt;
+          v.z += Math.cos(v.yaw) * 8.5 * dt;
+        }
       } else {
+        v.targetUhilyant = null;
         v.turnTimer -= dt;
         if (v.turnTimer <= 0) {
           v.turnTimer = 3.0 + Math.random() * 3.5;
@@ -1419,6 +1427,7 @@ export class OpenWorld3D {
       for (const v of this.tckVans) {
         if (Math.hypot(u.x - v.x, u.z - v.z) < 2.2) {
           caught = true;
+          v.targetUhilyant = null; // Сбросить цель, чтобы бусик не крутился на месте!
           this.score += 350;
           this.uhilyantyScore++;
           this.scene.remove(u.mesh);
@@ -1683,8 +1692,8 @@ export class OpenWorld3D {
   }
 
   launchSarmatFromRemote() {
-    if (this.status !== "playing" || !this.hasSarmatRemote || this.sarmatStrike) return;
-    this.hasSarmatRemote = false;
+    if (this.status !== "playing" || !this.inventory.sarmat || this.sarmatStrike) return;
+    this.inventory.sarmat--;
     const tx = this.px - Math.sin(this.camYaw) * 8.5;
     const tz = this.pz - Math.cos(this.camYaw) * 8.5;
     this._triggerSarmatStrike(tx, tz);

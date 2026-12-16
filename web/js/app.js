@@ -31,6 +31,7 @@ const hudSarmat = document.getElementById("hud-sarmat");
 const hudCam = document.getElementById("hud-cam");
 const hudMute = document.getElementById("hud-mute");
 const invBar = document.getElementById("inv-bar");
+const invSarmat = document.getElementById("inv-sarmat");
 const invChapman = document.getElementById("inv-chapman");
 const invVest = document.getElementById("inv-vest");
 const invDrone = document.getElementById("inv-drone");
@@ -79,14 +80,15 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
     if (state.partyTimer > 0) extra += ` | 🎵Туса:${Math.ceil(state.partyTimer)}с`;
     if (state.sarmatDelay > 0) extra += ` | 🚀Сармат:${Math.ceil(state.sarmatDelay)}с`;
     hudStats.textContent = `Мины: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}${extra}`;
-    hudSarmat.style.display = state.hasSarmatRemote ? "inline-block" : "none";
-
     const inv = state.inventory || {};
+    hudSarmat.style.display = inv.sarmat > 0 ? "inline-block" : "none";
+
     const setBtn = (btn, label, count) => {
       btn.textContent = `${label}: ${count || 0}`;
       btn.disabled = !(count > 0);
       btn.classList.toggle("ready", count > 0);
     };
+    setBtn(invSarmat, "[T] Сармат", inv.sarmat);
     setBtn(invChapman, "[C] Чапман", inv.chapman);
     setBtn(invVest, "[X] Супер-броник", inv.superVest);
     setBtn(invDrone, "[Z] Ключ FPV", inv.droneKey);
@@ -215,6 +217,7 @@ document.getElementById("btn-scores").onclick = openScores;
 document.getElementById("btn-fullscreen").onclick = toggleFullscreen;
 
 hudSarmat.onclick = () => world.launchSarmatFromRemote();
+invSarmat.onclick = () => world.launchSarmatFromRemote();
 invChapman.onclick = () => world.useChapman();
 invVest.onclick = () => world.useSuperVest();
 invDrone.onclick = () => world.useMegaDrone();
