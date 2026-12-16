@@ -89,13 +89,13 @@ export class SoundManager {
     }
     if (kind === "bark" || kind === "bone" || kind === "radar") {
       this.playOneShot("bark");
-    } else if (kind === "lose") {
+    } else if (kind === "lose" || kind === "scream") {
       this.playOneShot("lose");
     } else if (kind === "explosion") {
       this.playOneShot("explosion");
     } else if (kind === "drone_hit" || kind === "drone_mine" || kind === "drone_blast") {
       this.playOneShot("fpv_explosion");
-    } else if (kind === "chain_explosion" || kind === "combo") {
+    } else if (kind === "chain_explosion" || kind === "combo" || kind === "grad") {
       this.playOneShot("combo_explosion");
     }
   }

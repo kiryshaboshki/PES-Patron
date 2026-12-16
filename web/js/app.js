@@ -22,15 +22,18 @@ const audio = new SoundManager();
 const menuScreen = document.getElementById("menu-screen");
 const hud = document.getElementById("hud");
 const hintBar = document.getElementById("hint-bar");
-const hpBar = document.getElementById("hp-bar");
+const hpBarFill = document.getElementById("hp-bar-fill");
+const hpBarText = document.getElementById("hp-bar-text");
+const defuseWrap = document.getElementById("defuse-wrap");
+const defuseFill = document.getElementById("defuse-fill");
 const hudStats = document.getElementById("hud-stats");
 const hudCam = document.getElementById("hud-cam");
 const hudMute = document.getElementById("hud-mute");
 const actionPrompt = document.getElementById("action-prompt");
 const crosshair = document.getElementById("crosshair");
 const floatLayer = document.getElementById("float-layer");
-const boomGif = document.getElementById("boom-gif");
-let boomTimeout = null;
+const boomLayer = document.getElementById("boom-layer");
+let activeBooms = [];
 let selectedCamMode = "third";
 
 function spawnFloat(text, color = "#fde047") {
@@ -43,35 +46,44 @@ function spawnFloat(text, color = "#fde047") {
   setTimeout(() => el.remove(), 1150);
 }
 
-function flashBoomGif() {
-  boomGif.style.display = "block";
-  boomGif.src = "assets/boom.gif?" + Date.now();
-  clearTimeout(boomTimeout);
-  boomTimeout = setTimeout(() => {
-    boomGif.style.display = "none";
-  }, 850);
+function spawnWorldBoom(pos) {
+  if (!pos) return;
+  const img = document.createElement("img");
+  img.className = "boom-world";
+  img.src = "assets/boom.gif?" + Date.now() + Math.random();
+  boomLayer.appendChild(img);
+  activeBooms.push({ img, pos, ttl: 0.85 });
 }
 
 const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
   onHud(state) {
-    let vests = "";
-    for (let i = 0; i < 3; i++) {
-      vests += `<div class="vest ${i < state.hp ? "" : "empty"}">🛡️</div>`;
+    const pct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
+    hpBarFill.style.width = `${pct}%`;
+    hpBarFill.style.background =
+      state.hp === 3 ? "linear-gradient(90deg, #16a34a, #84cc16)" :
+      state.hp === 2 ? "linear-gradient(90deg, #ca8a04, #facc15)" :
+      "linear-gradient(90deg, #991b1b, #ef4444)";
+    hpBarText.textContent = `HP: ${state.hp} / ${state.maxHp}`;
+    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}`;
+
+    if (state.defuseProgress > 0 && state.nearMine) {
+      defuseWrap.style.display = "block";
+      defuseFill.style.width = `${Math.min(100, Math.round(state.defuseProgress * 100))}%`;
+    } else {
+      defuseWrap.style.display = "none";
     }
-    hpBar.innerHTML = vests;
-    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК взорвано: ${state.tck} | Очки: ${state.score}`;
 
     if (state.nearUhilyant) {
-      actionPrompt.textContent = "[E / ЛКМ] Куснуть ухилянта (+120) — или загони его к ТЦК (+350)!";
+      actionPrompt.textContent = "[E / ЛКМ] Куснуть ухилянта (3 укуса = орёт, 5 = падает!)";
       actionPrompt.style.display = "block";
     } else if (state.carrying) {
-      const mname = state.carrying === "antitank" ? "ПТ-МИНА (под ТЦК!)" : "ЛЕПЕСТОК";
-      actionPrompt.textContent = `В зубах ${mname}! [G / ПКМ] — положить на дорогу`;
+      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить на землю";
       actionPrompt.style.display = "block";
     } else if (state.nearMine) {
       const pts = state.nearMine === "antitank" ? "+150" : "+100";
       const label = state.nearMine === "antitank" ? "ПТ-мину" : "Лепесток";
-      actionPrompt.textContent = `[E / ЛКМ] Разминировать ${label} (${pts})  |  [G / ПКМ] Взять в зубы`;
+      actionPrompt.textContent = `Зажать [E / ЛКМ] Разминировать ${label} (${pts})` +
+        (state.nearMine === "lepestok" ? "  |  [G / ПКМ] Взять в зубы" : "");
       actionPrompt.style.display = "block";
     } else {
       actionPrompt.style.display = "none";
@@ -84,9 +96,9 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
   },
   onEvent(ev) {
     audio.playEvent(ev.kind);
-    if (ev.boom) flashBoomGif();
+    if (ev.boomPos) spawnWorldBoom(ev.boomPos);
     const col = ev.kind === "heal" || ev.kind === "bone" ? "#86efac" :
-                ev.kind === "combo" ? "#fb923c" :
+                ev.kind === "combo" || ev.kind === "grad" ? "#fb923c" :
                 ev.kind === "bark" ? "#fde047" : "#fca5a5";
     spawnFloat(ev.text, col);
   },
@@ -211,6 +223,24 @@ function frame(now) {
   const dt = Math.min(0.05, (now - prev) / 1000);
   prev = now;
   world.update(dt);
+
+  activeBooms = activeBooms.filter((b) => {
+    b.ttl -= dt;
+    if (b.ttl <= 0) {
+      b.img.remove();
+      return false;
+    }
+    const pt = world.projectToScreen(b.pos.x, b.pos.y, b.pos.z);
+    if (!pt) {
+      b.img.style.display = "none";
+    } else {
+      b.img.style.display = "block";
+      b.img.style.left = `${pt.x}px`;
+      b.img.style.top = `${pt.y}px`;
+    }
+    return true;
+  });
+
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -64,14 +64,35 @@
       background: rgba(20, 26, 22, 0.85); backdrop-filter: blur(4px);
       padding: 8px 16px; border-bottom: 1px solid #364239;
     }
-    .hud-hp { display: flex; gap: 6px; align-items: center; }
-    .vest {
-      width: 26px; height: 28px; border-radius: 5px;
-      background: #4d7c0f; border: 2px solid #a3e635;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 900; color: #fde047;
+    .hud-hp { display: flex; gap: 8px; align-items: center; }
+    .hp-bar-outer {
+      width: 170px; height: 22px; background: #111827; border: 2px solid #4b5563;
+      border-radius: 6px; overflow: hidden; position: relative;
     }
-    .vest.empty { background: #374151; border-color: #4b5563; color: #6b7280; }
+    .hp-bar-fill {
+      height: 100%; width: 100%; background: linear-gradient(90deg, #16a34a, #84cc16);
+      transition: width 0.15s ease;
+    }
+    .hp-bar-text {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-family: Consolas, monospace; font-size: 12px; font-weight: 900; color: #ffffff;
+      text-shadow: 0 1px 3px #000;
+    }
+    #defuse-wrap {
+      position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%);
+      width: 240px; height: 18px; background: #111827; border: 2px solid #facc15;
+      border-radius: 8px; overflow: hidden; z-index: 11; display: none;
+    }
+    #defuse-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #eab308, #22c55e);
+    }
+    #boom-layer {
+      position: fixed; inset: 0; pointer-events: none; z-index: 11; overflow: hidden;
+    }
+    .boom-world {
+      position: fixed; width: 220px; transform: translate(-50%, -65%);
+      pointer-events: none;
+    }
     .hud-stats {
       font-family: Consolas, monospace; font-weight: 700; font-size: 14px; color: #e5e7eb;
     }
@@ -171,7 +192,12 @@
 
   <!-- Игровой HUD -->
   <div id="hud">
-    <div class="hud-hp" id="hp-bar"></div>
+    <div class="hud-hp">
+      <div class="hp-bar-outer">
+        <div id="hp-bar-fill" class="hp-bar-fill"></div>
+        <div id="hp-bar-text" class="hp-bar-text">HP: 3 / 3</div>
+      </div>
+    </div>
     <div class="hud-stats" id="hud-stats">Разминировано: 0 | ТЦК: 0 | Очки: 0</div>
     <div class="hud-actions">
       <button id="hud-cam" class="btn btn-dark">Вид: 3-е (V)</button>
@@ -182,12 +208,13 @@
     </div>
   </div>
 
+  <div id="defuse-wrap"><div id="defuse-fill"></div></div>
   <div id="action-prompt"></div>
   <div id="hint-bar">
-    WASD — бег | Мышка — камера | Пробел — прыжок | E / ЛКМ — разминировать | G / ПКМ — тащить лепесток | V — 1/3 лицо
+    WASD — бег | Мышка — камера | Пробел — прыжок | Зажать E / ЛКМ — разминировать | G / ПКМ — тащить лепесток | V — 1/3 лицо
   </div>
 
-  <img id="boom-gif" src="assets/boom.gif" alt="boom" />
+  <div id="boom-layer"></div>
   <div id="float-layer"></div>
 
   <!-- Настройки звука -->
@@ -221,21 +248,21 @@
         <div class="tut-icon">🦋</div>
         <div>
           <b>Лепестки и Противотанковые мины (ТМ-62)</b>
-          <span>Нажми <b>E / ЛКМ</b> рядом с миной — разминировать. <b>G / ПКМ</b> — взять в зубы и перенести. <b>ТЦК взрываются только на больших ПТ-минах (+500)!</b></span>
+          <span>Зажми <b>E / ЛКМ</b> (1 сек) рядом с миной — разминировать. <b>G / ПКМ</b> — взять в зубы Лепесток (ПТ-мина слишком тяжёлая). <b>ТЦК взрываются только на ТМ-62 (+500)!</b></span>
         </div>
       </div>
       <div class="tut-row">
         <div class="tut-icon">🏃</div>
         <div>
           <b>Ухилянты (в синих кофтах)</b>
-          <span>Кусай их (<b>E / ЛКМ</b>, +120 очк.) или загоняй прямо под бусики ТЦК (+350 очк.)!</span>
+          <span>Кусай их (<b>E / ЛКМ</b>): после 3-го укуса орут и бегут быстрее, после 5-го падают и крутятся (+300)! Либо загоняй к ТЦК (+350)!</span>
         </div>
       </div>
       <div class="tut-row">
-        <div class="tut-icon">🚐</div>
+        <div class="tut-icon">🚀</div>
         <div>
-          <b>Машины ТЦК и FPV-дроны</b>
-          <span>Подкладывай ПТ-мины на дорогу перед ТЦК. FPV-дроны летят по таймеру — убегай, прыгай (Пробел) или заманивай в ТЦК!</span>
+          <b>Машины ТЦК, FPV-дроны и залпы БМ-21 «Град»</b>
+          <span>Убегай от FPV-дронов и выбегай из красных кругов при залпах «Града»!</span>
         </div>
       </div>
       <div class="tut-row">

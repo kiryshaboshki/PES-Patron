@@ -16,6 +16,7 @@ dist/
 desktop/bin/
 desktop/obj/
 desktop/publish/
+desktop/publish_v*/
 
 # IDE
 .vscode/
