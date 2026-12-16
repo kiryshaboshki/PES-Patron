@@ -1,46 +1,28 @@
-name: Build Windows EXE
+name: Build Patron3D Desktop EXE
 
 on:
   push:
-    branches: [main]
+    branches: [feat/threejs-3d]
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  build-exe:
+  build-desktop-3d:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
         with:
-          python-version: "3.12"
+          dotnet-version: "9.0.x"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+      - name: Publish Patron3D Desktop
+        run: dotnet publish desktop/Patron3D.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist3d
 
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
-
-      - name: Build PatronMinesweeper.exe
-        run: python build_exe.py
-
-      - name: Upload EXE artifact
+      - name: Upload Patron3D Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PatronMinesweeper-Windows
-          path: dist/PatronMinesweeper.exe
-
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/PatronMinesweeper.exe
-          generate_release_notes: true
+          name: Patron3D-Desktop-Windows
+          path: dist3d/

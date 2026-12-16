@@ -12,6 +12,11 @@ build/
 dist/
 *.spec
 
+# .NET Desktop build
+desktop/bin/
+desktop/obj/
+desktop/publish/
+
 # IDE
 .vscode/
 .idea/

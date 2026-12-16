@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Пёс Патрон 3D: Кубезумие Сапёр</title>
+  <title>Пёс Патрон 3D: Выживалка</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     html, body {
@@ -13,7 +13,6 @@
     }
     #gl-canvas { display: block; width: 100vw; height: 100vh; }
 
-    /* Главное меню */
     #menu-screen {
       position: fixed; inset: 0; z-index: 20;
       background: radial-gradient(circle at center, rgba(28,38,32,0.92), rgba(14,18,16,0.98));
@@ -24,7 +23,7 @@
       font-size: 32px; font-weight: 900; color: #fde047;
       text-shadow: 0 3px 12px rgba(0,0,0,0.8); margin: 0 0 6px; text-align: center;
     }
-    .menu-sub { color: #9ca3af; font-size: 14px; margin: 0 0 22px; text-align: center; }
+    .menu-sub { color: #9ca3af; font-size: 14px; margin: 0 0 20px; text-align: center; }
     .menu-card {
       display: flex; gap: 28px; align-items: center; flex-wrap: wrap; justify-content: center;
       background: #1f2722; border: 2px solid #65a30d; border-radius: 14px;
@@ -39,7 +38,14 @@
       margin-top: 8px; color: #84cc16; font-family: Consolas, monospace;
       font-weight: 700; font-size: 13px;
     }
-    .menu-btns { display: flex; flex-direction: column; gap: 10px; min-width: 240px; }
+    .menu-btns { display: flex; flex-direction: column; gap: 9px; min-width: 250px; }
+    .cam-row { display: flex; gap: 6px; }
+    .cam-btn {
+      flex: 1; border: 2px solid #364239; border-radius: 8px; background: #141a16;
+      color: #d1d5db; padding: 8px; font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .cam-btn.active { border-color: #84cc16; background: #365314; color: #ffffff; }
+
     .btn {
       border: none; border-radius: 8px; color: #fff; font-weight: 700;
       cursor: pointer; padding: 10px 16px; font-size: 14px; transition: transform 0.08s, filter 0.12s;
@@ -52,7 +58,6 @@
     .btn-gold { background: #713f12; color: #fef08a; }
     .btn-red { background: #9a3412; }
 
-    /* Игровой HUD */
     #hud {
       position: fixed; top: 0; left: 0; right: 0; z-index: 10;
       display: none; align-items: center; justify-content: space-between;
@@ -73,6 +78,13 @@
     .hud-actions { display: flex; gap: 6px; }
     .hud-actions .btn { padding: 6px 10px; font-size: 12px; }
 
+    #action-prompt {
+      position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%);
+      z-index: 10; display: none; background: rgba(20, 26, 22, 0.92);
+      border: 2px solid #facc15; color: #fde047; font-weight: 800; font-size: 14px;
+      padding: 7px 16px; border-radius: 10px;
+    }
+
     #hint-bar {
       position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
       z-index: 10; display: none; background: rgba(20,26,22,0.8);
@@ -80,7 +92,13 @@
       border: 1px solid #364239; white-space: nowrap;
     }
 
-    /* Всплывающие надписи и boom.gif */
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.85);
+      border-radius: 50%; pointer-events: none; z-index: 10; display: none;
+      box-shadow: 0 0 4px #000;
+    }
+
     #float-layer {
       position: fixed; inset: 0; pointer-events: none; z-index: 12;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
@@ -99,14 +117,13 @@
       width: 300px; pointer-events: none; z-index: 11; display: none;
     }
 
-    /* Модалки */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.72);
       display: none; align-items: center; justify-content: center; padding: 16px;
     }
     .modal {
       background: #1f2722; border: 2px solid #4d7c0f; border-radius: 12px;
-      padding: 20px 24px; max-width: 540px; width: 100%;
+      padding: 20px 24px; max-width: 560px; width: 100%;
       box-shadow: 0 16px 40px rgba(0,0,0,0.8);
     }
     .modal h2 { margin: 0 0 14px; color: #fde047; font-size: 20px; text-align: center; }
@@ -127,18 +144,23 @@
 </head>
 <body>
   <canvas id="gl-canvas"></canvas>
+  <div id="crosshair"></div>
 
   <!-- Главное меню -->
   <div id="menu-screen">
-    <h1 class="menu-title">ПЁС ПАТРОН 3D: КУБЕЗУМИЕ САПЁР</h1>
-    <p class="menu-sub">Открытый 3D-мир: бегай, подрывай мины, уворачивайся от FPV-дронов и фарми очки</p>
+    <h1 class="menu-title">ПЁС ПАТРОН 3D: КУБЕЗУМИЕ</h1>
+    <p class="menu-sub">Выживалка в открытом мире: обезвреживай мины-лепестки, подкладывай под ТЦК, убегай от FPV</p>
     <div class="menu-card">
       <div class="hero-box">
         <img src="assets/patron.png" alt="Пёс Патрон" />
-        <div class="hero-tag">ПАТРОН НА СВЯЗИ (60 FPS)</div>
+        <div class="hero-tag">ПАТРОН НА СВЯЗИ</div>
       </div>
       <div class="menu-btns">
-        <button id="btn-play" class="btn btn-play">▶ ИГРАТЬ В 3D</button>
+        <div class="cam-row">
+          <button id="cam-third" class="cam-btn active">3-е лицо</button>
+          <button id="cam-first" class="cam-btn">1-е лицо (FPS)</button>
+        </div>
+        <button id="btn-play" class="btn btn-play">▶ ИГРАТЬ</button>
         <button id="btn-sound" class="btn btn-blue">Настройки звука</button>
         <button id="btn-tutorial" class="btn btn-dark">? Обучалка</button>
         <button id="btn-scores" class="btn btn-gold">Рекорды (Top-5)</button>
@@ -150,9 +172,9 @@
   <!-- Игровой HUD -->
   <div id="hud">
     <div class="hud-hp" id="hp-bar"></div>
-    <div class="hud-stats" id="hud-stats">Рядом мин: 0 | Очки: 0</div>
+    <div class="hud-stats" id="hud-stats">Разминировано: 0 | ТЦК: 0 | Очки: 0</div>
     <div class="hud-actions">
-      <button id="hud-radar" class="btn btn-blue">Радар (F)</button>
+      <button id="hud-cam" class="btn btn-dark">Вид: 3-е (V)</button>
       <button id="hud-mute" class="btn btn-blue">Звук: ВКЛ</button>
       <button id="hud-tut" class="btn btn-dark">?</button>
       <button id="hud-restart" class="btn btn-red">Заново</button>
@@ -160,8 +182,9 @@
     </div>
   </div>
 
+  <div id="action-prompt"></div>
   <div id="hint-bar">
-    WASD — бег | Мышка (зажать или 2×клик) / Q,E — камера | Пробел — прыжок | F — Радар | B — гав | M — звук
+    WASD — бег | Мышка — камера | Пробел — прыжок | E / ЛКМ — разминировать | G / ПКМ — тащить лепесток | V — 1/3 лицо
   </div>
 
   <img id="boom-gif" src="assets/boom.gif" alt="boom" />
@@ -193,37 +216,37 @@
   <!-- Обучалка -->
   <div id="modal-tutorial" class="modal-backdrop">
     <div class="modal">
-      <h2>КАК ИГРАТЬ В 3D</h2>
+      <h2>ОБУЧАЛКА: КАК ВЫЖИВАТЬ</h2>
       <div class="tut-row">
-        <div class="tut-icon">🐕</div>
+        <div class="tut-icon">🦋</div>
         <div>
-          <b>Свободный бег и камера (60 FPS)</b>
-          <span>WASD — бегай по открытому миру. Зажми мышку (или 2×клик) / Q,E — крути камеру. Колёсико — зум.</span>
+          <b>Мины-лепестки (зелёные на земле)</b>
+          <span>Подбеги ближе — лепесток подсветится жёлтым. Нажми <b>E / ЛКМ</b>, чтобы разминировать (+100). Не наступай на него вплотную!</span>
         </div>
       </div>
       <div class="tut-row">
-        <div class="tut-icon">💣</div>
+        <div class="tut-icon">🦷</div>
         <div>
-          <b>Цифры и отхил</b>
-          <span>Цифры на открытых клетках показывают, сколько мин вокруг. Каждые 5 безопасных клеток и косточки лечат +1 HP!</span>
+          <b>Перетаскивание в зубах (G / ПКМ)</b>
+          <span>Возьми лепесток в зубы (<b>G / ПКМ</b>) и положи на дорогу перед машиной ТЦК — бусик подорвётся (+500 очк.)!</span>
         </div>
       </div>
       <div class="tut-row">
-        <div class="tut-icon">💥</div>
+        <div class="tut-icon">🚐</div>
         <div>
-          <b>Прыжок (Пробел) и цепная реакция</b>
-          <span>Соседние мины мигают 1.15 сек и взрываются! Прыгай через ударную волну и копи комбо МЕГА-БАБАХ.</span>
+          <b>Машины ТЦК и FPV-дроны</b>
+          <span>Машины ТЦК катаются по дорогам и взрываются на минах. FPV-дроны летят по таймеру — убегай, прыгай (Пробел) или заманивай в ТЦК!</span>
         </div>
       </div>
       <div class="tut-row">
-        <div class="tut-icon">🛸</div>
+        <div class="tut-icon">🎥</div>
         <div>
-          <b>FPV-дроны и Гав-радар (F)</b>
-          <span>Замани дрон на мину (+250 очк.). Клавиша F ставит маяк на ближайшую мину и отталкивает дронов!</span>
+          <b>1-е или 3-е лицо (V) и косточки</b>
+          <span>Переключай камеру клавишей <b>V</b> в любой момент. Косточки на земле лечат +1 HP.</span>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-play" data-close="modal-tutorial" style="font-size:14px;padding:10px 18px;">Погнали!</button>
+        <button class="btn btn-play" data-close="modal-tutorial" style="font-size:14px;padding:10px 18px;">В бой!</button>
       </div>
     </div>
   </div>
@@ -231,7 +254,7 @@
   <!-- Рекорды -->
   <div id="modal-scores" class="modal-backdrop">
     <div class="modal">
-      <h2>ТОП-5 ФАРМА ОЧКОВ</h2>
+      <h2>ТОП-5 ВЫЖИВАНИЯ</h2>
       <div id="scores-list" style="font-family:Consolas,monospace;font-size:14px;line-height:1.8;"></div>
       <div class="modal-footer">
         <button class="btn btn-dark" data-close="modal-scores">Закрыть</button>

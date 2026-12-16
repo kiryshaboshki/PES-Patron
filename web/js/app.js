@@ -1,7 +1,7 @@
 import { SoundManager } from "./audio.js";
 import { OpenWorld3D } from "./world.js";
 
-const SCORE_KEY = "patron_3d_scores_v1";
+const SCORE_KEY = "patron_3d_survival_v1";
 
 function loadScores() {
   try {
@@ -24,11 +24,14 @@ const hud = document.getElementById("hud");
 const hintBar = document.getElementById("hint-bar");
 const hpBar = document.getElementById("hp-bar");
 const hudStats = document.getElementById("hud-stats");
-const hudRadar = document.getElementById("hud-radar");
+const hudCam = document.getElementById("hud-cam");
 const hudMute = document.getElementById("hud-mute");
+const actionPrompt = document.getElementById("action-prompt");
+const crosshair = document.getElementById("crosshair");
 const floatLayer = document.getElementById("float-layer");
 const boomGif = document.getElementById("boom-gif");
 let boomTimeout = null;
+let selectedCamMode = "third";
 
 function spawnFloat(text, color = "#fde047") {
   if (!text) return;
@@ -56,21 +59,29 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
       vests += `<div class="vest ${i < state.hp ? "" : "empty"}">🛡️</div>`;
     }
     hpBar.innerHTML = vests;
-    hudStats.textContent = `Рядом мин: ${state.adj} | Разминировано: ${state.mines} | Отхил: ${state.safeStreak}/5 | Очки: ${state.score}`;
-    if (state.radarCd <= 0) {
-      hudRadar.textContent = "Радар (F)";
-      hudRadar.style.background = "#0e7490";
+    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК взорвано: ${state.tck} | Очки: ${state.score}`;
+
+    if (state.carrying) {
+      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить на дорогу";
+      actionPrompt.style.display = "block";
+    } else if (state.nearMine) {
+      actionPrompt.textContent = "[E / ЛКМ] Разминировать (+100)  |  [G / ПКМ] Взять в зубы";
+      actionPrompt.style.display = "block";
     } else {
-      hudRadar.textContent = `Радар: ${Math.ceil(state.radarCd)}с`;
-      hudRadar.style.background = "#374151";
+      actionPrompt.style.display = "none";
     }
+  },
+  onCameraMode(mode) {
+    selectedCamMode = mode;
+    hudCam.textContent = mode === "first" ? "Вид: 1-е (V)" : "Вид: 3-е (V)";
+    crosshair.style.display = world.running && mode === "first" ? "block" : "none";
   },
   onEvent(ev) {
     audio.playEvent(ev.kind);
     if (ev.boom) flashBoomGif();
     const col = ev.kind === "heal" || ev.kind === "bone" ? "#86efac" :
                 ev.kind === "combo" ? "#fb923c" :
-                ev.kind === "radar" ? "#67e8f9" : "#fca5a5";
+                ev.kind === "bark" ? "#fde047" : "#fca5a5";
     spawnFloat(ev.text, col);
   },
   onDroneCount(count) {
@@ -78,9 +89,10 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
   },
   onGameOver(stats) {
     audio.setDroneLoop(false);
+    crosshair.style.display = "none";
     saveScore(stats);
     document.getElementById("gameover-stats").textContent =
-      `Очки: ${stats.score} | Разминировано мин: ${stats.mines} | Сбито дронов: ${stats.drones}`;
+      `Очки: ${stats.score} | Разминировано: ${stats.mines} | ТЦК взорвано: ${stats.tck}`;
     document.getElementById("modal-gameover").style.display = "flex";
   },
 });
@@ -93,11 +105,14 @@ function startGame() {
   document.getElementById("modal-gameover").style.display = "none";
   world.resetWorld();
   world.running = true;
+  world.setCameraMode(selectedCamMode);
 }
 
 function showMenu() {
   world.running = false;
   audio.setDroneLoop(false);
+  crosshair.style.display = "none";
+  actionPrompt.style.display = "none";
   if (document.pointerLockElement) document.exitPointerLock();
   hud.style.display = "none";
   hintBar.style.display = "none";
@@ -123,19 +138,32 @@ function openScores() {
   const list = loadScores();
   const el = document.getElementById("scores-list");
   el.innerHTML = list.length
-    ? list.map((s, i) => `<div>${i + 1}. <b>${s.score} очк.</b> | Мин: ${s.mines} | Дронов: ${s.drones} (${s.date})</div>`).join("")
+    ? list.map((s, i) => `<div>${i + 1}. <b>${s.score} очк.</b> | Мин: ${s.mines} | ТЦК: ${s.tck} (${s.date})</div>`).join("")
     : "<div style='color:#9ca3af;text-align:center;'>Пока нет рекордов — вперёд разминировать!</div>";
   document.getElementById("modal-scores").style.display = "flex";
 }
 
-// Кнопки
+// Выбор 1-е / 3-е лицо в меню
+const camThirdBtn = document.getElementById("cam-third");
+const camFirstBtn = document.getElementById("cam-first");
+camThirdBtn.onclick = () => {
+  selectedCamMode = "third";
+  camThirdBtn.classList.add("active");
+  camFirstBtn.classList.remove("active");
+};
+camFirstBtn.onclick = () => {
+  selectedCamMode = "first";
+  camFirstBtn.classList.add("active");
+  camThirdBtn.classList.remove("active");
+};
+
 document.getElementById("btn-play").onclick = startGame;
 document.getElementById("btn-sound").onclick = () => (document.getElementById("modal-sound").style.display = "flex");
 document.getElementById("btn-tutorial").onclick = () => (document.getElementById("modal-tutorial").style.display = "flex");
 document.getElementById("btn-scores").onclick = openScores;
 document.getElementById("btn-fullscreen").onclick = toggleFullscreen;
 
-hudRadar.onclick = () => world.useRadar();
+hudCam.onclick = () => world.toggleCameraMode();
 hudMute.onclick = toggleMute;
 document.getElementById("hud-tut").onclick = () => (document.getElementById("modal-tutorial").style.display = "flex");
 document.getElementById("hud-restart").onclick = () => {
@@ -153,7 +181,6 @@ document.querySelectorAll("[data-close]").forEach((btn) => {
   };
 });
 
-// Слайдеры громкости
 const volBattle = document.getElementById("vol-battle");
 const volDrone = document.getElementById("vol-drone");
 const volSfx = document.getElementById("vol-sfx");

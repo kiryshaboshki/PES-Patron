@@ -1,20 +1,3 @@
-const NEIGHBORS = [
-  [-1, -1], [0, -1], [1, -1],
-  [-1, 0],           [1, 0],
-  [-1, 1],  [0, 1],  [1, 1],
-];
-
-const NUM_COLORS = {
-  1: "#3b82f6",
-  2: "#22c55e",
-  3: "#ef4444",
-  4: "#6366f1",
-  5: "#f97316",
-  6: "#14b8a6",
-  7: "#ffffff",
-  8: "#9ca3af",
-};
-
 function hash2D(seed, x, z) {
   let h = (seed ^ (x * 374761393) ^ (z * 668265263)) >>> 0;
   h = ((h ^ (h >> 13)) * 1274126177) >>> 0;
@@ -28,9 +11,9 @@ export class OpenWorld3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6ba3be);
-    this.scene.fog = new THREE.Fog(0x6ba3be, 14, 34);
+    this.scene.fog = new THREE.Fog(0x6ba3be, 16, 42);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 80);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 90);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -38,16 +21,15 @@ export class OpenWorld3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Освещение как в Кубезумии (яркое солнце + мягкий небесный свет)
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f4d36, 0.72);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f4d36, 0.78);
     this.scene.add(hemi);
 
     this.sun = new THREE.DirectionalLight(0xfffbeb, 1.05);
-    this.sun.position.set(12, 22, 10);
+    this.sun.position.set(14, 24, 12);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.width = 1024;
     this.sun.shadow.mapSize.height = 1024;
-    const d = 16;
+    const d = 18;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
@@ -56,19 +38,15 @@ export class OpenWorld3D {
     this.scene.add(this.sun.target);
 
     this.materials = this._createMaterials();
-    this.numberTextures = this._createNumberTextures();
     this.geometries = {
-      tile: new THREE.BoxGeometry(0.98, 0.5, 0.98),
-      treeTrunk: new THREE.BoxGeometry(0.32, 1.2, 0.32),
-      treeCrown1: new THREE.BoxGeometry(1.05, 0.75, 1.05),
-      treeCrown2: new THREE.BoxGeometry(0.65, 0.5, 0.65),
-      rock: new THREE.BoxGeometry(0.75, 0.55, 0.72),
+      tile: new THREE.BoxGeometry(0.99, 0.5, 0.99),
+      treeTrunk: new THREE.BoxGeometry(0.32, 1.3, 0.32),
+      treeCrown1: new THREE.BoxGeometry(1.1, 0.8, 1.1),
+      treeCrown2: new THREE.BoxGeometry(0.68, 0.52, 0.68),
+      rock: new THREE.BoxGeometry(0.76, 0.55, 0.74),
       crate: new THREE.BoxGeometry(0.68, 0.62, 0.68),
-      mine: new THREE.BoxGeometry(0.55, 0.22, 0.55),
       bone: new THREE.BoxGeometry(0.46, 0.16, 0.16),
-      numPlane: new THREE.PlaneGeometry(0.7, 0.7),
-      particle: new THREE.BoxGeometry(0.22, 0.22, 0.22),
-      beacon: new THREE.BoxGeometry(0.22, 4.5, 0.22),
+      particle: new THREE.BoxGeometry(0.24, 0.24, 0.24),
     };
 
     this.worldGroup = new THREE.Group();
@@ -77,17 +55,18 @@ export class OpenWorld3D {
     this.patronGroup = this._buildPatronMesh();
     this.scene.add(this.patronGroup);
 
-    this.beaconMesh = new THREE.Mesh(
-      this.geometries.beacon,
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.75 })
-    );
-    this.beaconMesh.visible = false;
-    this.scene.add(this.beaconMesh);
+    // Мина-лепесток в зубах у Патрона при переноске
+    this.carriedMineMesh = this._buildLepestokMesh();
+    this.carriedMineMesh.position.set(0, 0.62, 0.58);
+    this.carriedMineMesh.scale.setScalar(0.8);
+    this.carriedMineMesh.visible = false;
+    this.patronGroup.add(this.carriedMineMesh);
 
     this.pressed = new Set();
+    this.cameraMode = "third"; // "third" | "first"
     this.camYaw = 0.0;
-    this.camPitch = 0.55;
-    this.camDist = 8.0;
+    this.camPitch = 0.42;
+    this.camDist = 7.5;
     this.isDragging = false;
     this.lastMouse = { x: 0, y: 0 };
 
@@ -101,18 +80,17 @@ export class OpenWorld3D {
       grass1: new THREE.MeshLambertMaterial({ color: 0x4d7c3f }),
       grass2: new THREE.MeshLambertMaterial({ color: 0x447037 }),
       dirt: new THREE.MeshLambertMaterial({ color: 0x6b5842 }),
-      road: new THREE.MeshLambertMaterial({ color: 0x7c7464 }),
-      revealed: new THREE.MeshLambertMaterial({ color: 0xc5bc9e }),
-      revealedRoad: new THREE.MeshLambertMaterial({ color: 0x9c9482 }),
-      crater: new THREE.MeshLambertMaterial({ color: 0x3b2f26 }),
+      road: new THREE.MeshLambertMaterial({ color: 0x5c5852 }),
+      crater: new THREE.MeshLambertMaterial({ color: 0x332820 }),
       trunk: new THREE.MeshLambertMaterial({ color: 0x6e4726 }),
       leaves1: new THREE.MeshLambertMaterial({ color: 0x2f8539 }),
       leaves2: new THREE.MeshLambertMaterial({ color: 0x3ca347 }),
       rock: new THREE.MeshLambertMaterial({ color: 0x71787e }),
       crate: new THREE.MeshLambertMaterial({ color: 0xa8763e }),
-      minePrimed: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-      mineWarn: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
       bone: new THREE.MeshLambertMaterial({ color: 0xfef3c7 }),
+      lepestokWing: new THREE.MeshLambertMaterial({ color: 0x65a30d }),
+      lepestokHighlight: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      lepestokFuse: new THREE.MeshLambertMaterial({ color: 0x3f6212 }),
       pWhite: new THREE.MeshLambertMaterial({ color: 0xf8f6f0 }),
       pSoot: new THREE.MeshLambertMaterial({ color: 0x78716c }),
       pGinger: new THREE.MeshLambertMaterial({ color: 0xc8742e }),
@@ -123,25 +101,21 @@ export class OpenWorld3D {
     };
   }
 
-  _createNumberTextures() {
-    const map = {};
-    for (let i = 1; i <= 8; i++) {
-      const c = document.createElement("canvas");
-      c.width = 64;
-      c.height = 64;
-      const ctx = c.getContext("2d");
-      ctx.font = "bold 48px Consolas, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = "#111827";
-      ctx.strokeText(String(i), 32, 34);
-      ctx.fillStyle = NUM_COLORS[i];
-      ctx.fillText(String(i), 32, 34);
-      const tex = new THREE.CanvasTexture(c);
-      map[i] = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-    }
-    return map;
+  _buildLepestokMesh() {
+    const g = new THREE.Group();
+    const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.18), this.materials.lepestokWing);
+    w1.position.set(-0.14, 0.04, 0);
+    w1.rotation.y = 0.25;
+    w1.castShadow = true;
+    const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.16), this.materials.lepestokWing);
+    w2.position.set(0.13, 0.04, 0.02);
+    w2.rotation.y = -0.25;
+    w2.castShadow = true;
+    const fuse = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.14), this.materials.lepestokFuse);
+    fuse.position.set(0, 0.05, 0);
+    g.add(w1, w2, fuse);
+    g.userData.wings = [w1, w2];
+    return g;
   }
 
   _buildPatronMesh() {
@@ -155,7 +129,6 @@ export class OpenWorld3D {
       return m;
     };
 
-    // Лапы (сохраняем для анимации бега)
     this.patronLegs = [
       box(0.14, 0.30, 0.14, this.materials.pWhite, -0.15, 0.15, 0.18),
       box(0.14, 0.30, 0.14, this.materials.pWhite, 0.15, 0.15, 0.18),
@@ -163,27 +136,84 @@ export class OpenWorld3D {
       box(0.14, 0.30, 0.14, this.materials.pWhite, 0.15, 0.15, -0.18),
     ];
 
-    // Тело и тактический жилет
     this.patronBody = box(0.44, 0.32, 0.60, this.materials.pWhite, 0, 0.42, 0);
     box(0.48, 0.30, 0.36, this.materials.pVest, 0, 0.44, 0.02);
     box(0.04, 0.08, 0.10, this.materials.pBlue, 0.25, 0.48, 0.02);
     box(0.04, 0.08, 0.10, this.materials.pYellow, 0.25, 0.40, 0.02);
-
-    // Хвостик
     this.patronTail = box(0.10, 0.24, 0.10, this.materials.pWhite, 0, 0.56, -0.34);
 
-    // Голова джек-рассела
     this.patronHead = box(0.38, 0.32, 0.34, this.materials.pWhite, 0, 0.70, 0.24);
     box(0.40, 0.14, 0.28, this.materials.pGinger, 0, 0.80, 0.22);
     box(0.08, 0.20, 0.14, this.materials.pGinger, -0.22, 0.72, 0.22);
     box(0.08, 0.20, 0.14, this.materials.pGinger, 0.22, 0.72, 0.22);
     box(0.18, 0.14, 0.14, this.materials.pWhite, 0, 0.66, 0.44);
     box(0.08, 0.06, 0.06, this.materials.pBlack, 0, 0.69, 0.51);
-    // Глаза
     box(0.05, 0.06, 0.04, this.materials.pBlack, -0.11, 0.73, 0.41);
     box(0.05, 0.06, 0.04, this.materials.pBlack, 0.11, 0.73, 0.41);
 
     return g;
+  }
+
+  _buildTckVanMesh() {
+    const g = new THREE.Group();
+    const vanMat = new THREE.MeshLambertMaterial({ color: 0x3b4d36 });
+    const cabMat = new THREE.MeshLambertMaterial({ color: 0x2d3b29 });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+    const textMat = new THREE.MeshBasicMaterial({ map: this._makeTckLabelTex() });
+
+    const add = (w, h, d, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+
+    // Кузов бусика ТЦК
+    add(1.35, 1.05, 2.5, vanMat, 0, 0.78, 0);
+    // Кабина / лобовое стекло
+    add(1.25, 0.45, 0.12, glassMat, 0, 0.98, 1.24);
+    // Фары
+    add(0.22, 0.14, 0.06, this.materials.pYellow, -0.45, 0.55, 1.26);
+    add(0.22, 0.14, 0.06, this.materials.pYellow, 0.45, 0.55, 1.26);
+    // Мигалка на крыше
+    const beacon = add(0.32, 0.18, 0.24, beaconMat, 0, 1.38, 0.7);
+    // Надпись ТЦК по бокам
+    const side1 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), textMat);
+    side1.position.set(0.69, 0.85, -0.1);
+    side1.rotation.y = Math.PI / 2;
+    g.add(side1);
+    const side2 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), textMat);
+    side2.position.set(-0.69, 0.85, -0.1);
+    side2.rotation.y = -Math.PI / 2;
+    g.add(side2);
+
+    // Колёса
+    add(0.24, 0.44, 0.44, wheelMat, -0.68, 0.22, 0.78);
+    add(0.24, 0.44, 0.44, wheelMat, 0.68, 0.22, 0.78);
+    add(0.24, 0.44, 0.44, wheelMat, -0.68, 0.22, -0.78);
+    add(0.24, 0.44, 0.44, wheelMat, 0.68, 0.22, -0.78);
+
+    g.userData.beacon = beacon;
+    return g;
+  }
+
+  _makeTckLabelTex() {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 40px Consolas, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ТЦК", 64, 34);
+    return new THREE.CanvasTexture(c);
   }
 
   _buildDroneMesh() {
@@ -221,15 +251,18 @@ export class OpenWorld3D {
     while (this.worldGroup.children.length > 0) {
       this.worldGroup.remove(this.worldGroup.children[0]);
     }
-    if (this.drones) {
-      this.drones.forEach((d) => this.scene.remove(d.mesh));
-    }
-    if (this.particles) {
-      this.particles.forEach((p) => this.scene.remove(p.mesh));
-    }
+    if (this.drones) this.drones.forEach((d) => this.scene.remove(d.mesh));
+    if (this.tckVans) this.tckVans.forEach((v) => this.scene.remove(v.mesh));
+    if (this.particles) this.particles.forEach((p) => this.scene.remove(p.mesh));
+    if (this.mines) this.mines.forEach((m) => this.scene.remove(m.mesh));
 
     this.seed = Math.floor(Math.random() * 999999) + 1;
     this.tiles = new Map();
+    this.mines = [];
+    this.tckVans = [];
+    this.drones = [];
+    this.particles = [];
+
     this.px = 0;
     this.py = 0;
     this.pz = 0;
@@ -237,32 +270,34 @@ export class OpenWorld3D {
     this.patronYaw = 0;
     this.walkPhase = 0;
     this.sootTimer = 0;
+    this.carryingMine = false;
+    this.carriedMineMesh.visible = false;
 
     this.hp = 3;
     this.maxHp = 3;
     this.score = 0;
-    this.safeStreak = 0;
     this.minesDefused = 0;
-    this.dronesDestroyed = 0;
+    this.tckBlown = 0;
     this.status = "playing";
 
-    this.drones = [];
-    this.particles = [];
-    this.droneSpawnTimer = 8.5;
-    this.radarCooldown = 0;
-    this.radarTarget = null;
-    this.beaconMesh.visible = false;
+    this.droneSpawnTimer = 9.0;
+    this.tckSpawnTimer = 3.5;
     this.shakeTimer = 0;
-    this.lastTileKey = "0,0";
-    this.comboCount = 0;
-    this.comboWindow = 0;
+    this.highlightedMine = null;
 
     this._syncVisibleTiles(0, 0);
-    const startTile = this.getTile(0, 0);
-    startTile.revealed = true;
-    this._refreshTileVisual(startTile);
-    this._refreshNumbersAround(0, 0);
+    this._spawnTckVan();
     this._emitHud();
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode;
+    this.patronGroup.visible = mode === "third";
+    this.cb.onCameraMode(mode);
+  }
+
+  toggleCameraMode() {
+    this.setCameraMode(this.cameraMode === "third" ? "first" : "third");
   }
 
   getTile(gx, gz) {
@@ -280,19 +315,19 @@ export class OpenWorld3D {
     const r1 = hash2D(this.seed, gx, gz);
     const r2 = hash2D(this.seed + 77, gx, gz);
 
-    const isRoad = (Math.abs(gx % 11) === 0 && r1 < 0.85) || (Math.abs(gz % 13) === 0 && r1 < 0.85);
-    const terrain = isRoad ? "road" : r1 < 0.2 ? "dirt" : "grass";
+    const isRoad = (Math.abs(gx % 12) === 0) || (Math.abs(gz % 12) === 0);
+    const terrain = isRoad ? "road" : r1 < 0.22 ? "dirt" : "grass";
 
     let prop = "";
-    let hasMine = false;
     let hasBone = false;
 
-    if (dist > 2) {
-      if (!isRoad && r2 < 0.06) {
+    if (dist > 3) {
+      if (!isRoad && r2 < 0.055) {
         prop = r1 < 0.55 ? "tree" : r1 < 0.8 ? "rock" : "crate";
-      } else if (r2 < 0.22) {
-        hasMine = true;
-      } else if (r2 < 0.245) {
+      } else if (r2 < 0.13) {
+        // Видимая мина-лепесток!
+        this._spawnMineEntity(gx + (r1 - 0.5) * 0.4, gz + (r2 - 0.5) * 0.4);
+      } else if (r2 > 0.975) {
         hasBone = true;
       }
     }
@@ -302,22 +337,24 @@ export class OpenWorld3D {
       gz,
       terrain,
       prop,
-      hasMine,
-      mineExploded: false,
-      primedTimer: 0,
-      revealed: false,
       hasBone,
       crater: false,
       group: null,
       groundMesh: null,
-      numMesh: null,
-      mineMesh: null,
       boneMesh: null,
     };
   }
 
+  _spawnMineEntity(x, z) {
+    const mesh = this._buildLepestokMesh();
+    mesh.position.set(x, 0.0, z);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    this.scene.add(mesh);
+    this.mines.push({ x, z, mesh, active: true });
+  }
+
   _syncVisibleTiles(cx, cz) {
-    const R = 13;
+    const R = 14;
     const needed = new Set();
     for (let gx = cx - R; gx <= cx + R; gx++) {
       for (let gz = cz - R; gz <= cz + R; gz++) {
@@ -330,7 +367,6 @@ export class OpenWorld3D {
         }
       }
     }
-    // Скрываем дальние тайлы для стабильных 60 FPS
     for (const child of [...this.worldGroup.children]) {
       if (!needed.has(child.userData.key)) {
         this.worldGroup.remove(child);
@@ -353,15 +389,15 @@ export class OpenWorld3D {
 
     if (t.prop === "tree") {
       const trunk = new THREE.Mesh(this.geometries.treeTrunk, this.materials.trunk);
-      trunk.position.y = 0.6;
+      trunk.position.y = 0.65;
       trunk.castShadow = true;
       g.add(trunk);
       const c1 = new THREE.Mesh(this.geometries.treeCrown1, this.materials.leaves1);
-      c1.position.y = 1.45;
+      c1.position.y = 1.5;
       c1.castShadow = true;
       g.add(c1);
       const c2 = new THREE.Mesh(this.geometries.treeCrown2, this.materials.leaves2);
-      c2.position.y = 2.0;
+      c2.position.y = 2.08;
       c2.castShadow = true;
       g.add(c2);
     } else if (t.prop === "rock") {
@@ -387,70 +423,13 @@ export class OpenWorld3D {
     }
 
     t.group = g;
-    this._refreshTileVisual(t);
   }
 
   _pickGroundMat(t) {
     if (t.crater) return this.materials.crater;
-    if (t.revealed) return t.terrain === "road" ? this.materials.revealedRoad : this.materials.revealed;
     if (t.terrain === "road") return this.materials.road;
     if (t.terrain === "dirt") return this.materials.dirt;
     return (t.gx + t.gz) % 2 === 0 ? this.materials.grass1 : this.materials.grass2;
-  }
-
-  _refreshTileVisual(t) {
-    if (!t.group) return;
-    t.groundMesh.material = this._pickGroundMat(t);
-    t.groundMesh.position.y = t.crater ? -0.32 : -0.25;
-
-    if (t.boneMesh && !t.hasBone) {
-      t.group.remove(t.boneMesh);
-      t.boneMesh = null;
-    }
-
-    if (t.hasMine && !t.mineExploded && t.primedTimer > 0) {
-      if (!t.mineMesh) {
-        t.mineMesh = new THREE.Mesh(this.geometries.mine, this.materials.minePrimed);
-        t.mineMesh.position.y = 0.11;
-        t.group.add(t.mineMesh);
-      }
-    } else if (t.mineMesh) {
-      t.group.remove(t.mineMesh);
-      t.mineMesh = null;
-    }
-
-    if (t.revealed && !(t.hasMine && !t.mineExploded)) {
-      const adj = this.activeMinesAdjacent(t.gx, t.gz);
-      if (t.numMesh) {
-        t.group.remove(t.numMesh);
-        t.numMesh = null;
-      }
-      if (adj > 0) {
-        const nm = new THREE.Mesh(this.geometries.numPlane, this.numberTextures[adj]);
-        nm.rotation.x = -Math.PI / 2;
-        nm.position.y = t.crater ? -0.05 : 0.02;
-        t.group.add(nm);
-        t.numMesh = nm;
-      }
-    }
-  }
-
-  _refreshNumbersAround(gx, gz) {
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        const t = this.tiles.get(`${gx + dx},${gz + dz}`);
-        if (t && t.revealed) this._refreshTileVisual(t);
-      }
-    }
-  }
-
-  activeMinesAdjacent(gx, gz) {
-    let c = 0;
-    for (const [dx, dz] of NEIGHBORS) {
-      const t = this.tiles.get(`${gx + dx},${gz + dz}`);
-      if (t && t.hasMine && !t.mineExploded) c++;
-    }
-    return c;
   }
 
   _bindInputs() {
@@ -460,8 +439,12 @@ export class OpenWorld3D {
       if (e.code === "Space") {
         e.preventDefault();
         this.jump();
-      } else if (e.code === "KeyF") {
-        this.useRadar();
+      } else if (e.code === "KeyE") {
+        this.defuseNearestMine();
+      } else if (e.code === "KeyG") {
+        this.grabOrDropMine();
+      } else if (e.code === "KeyV") {
+        this.toggleCameraMode();
       } else if (e.code === "KeyB") {
         this.cb.onEvent({ kind: "bark", text: "ГАВ!" });
       } else if (e.code === "KeyR" && this.status === "lost") {
@@ -470,10 +453,20 @@ export class OpenWorld3D {
     });
     window.addEventListener("keyup", (e) => this.pressed.delete(e.code));
 
+    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("mousedown", (e) => {
       if (!this.running) return;
-      this.isDragging = true;
-      this.lastMouse = { x: e.clientX, y: e.clientY };
+      if (e.button === 0) {
+        if (document.pointerLockElement === this.canvas) {
+          this.defuseNearestMine();
+        } else {
+          this.isDragging = true;
+          this.lastMouse = { x: e.clientX, y: e.clientY };
+          this.defuseNearestMine();
+        }
+      } else if (e.button === 2) {
+        this.grabOrDropMine();
+      }
     });
     window.addEventListener("mouseup", () => {
       this.isDragging = false;
@@ -482,13 +475,13 @@ export class OpenWorld3D {
       if (!this.running) return;
       if (document.pointerLockElement === this.canvas) {
         this.camYaw -= e.movementX * 0.0045;
-        this.camPitch = Math.max(0.22, Math.min(1.15, this.camPitch + e.movementY * 0.0035));
+        this.camPitch = Math.max(-0.45, Math.min(1.05, this.camPitch + e.movementY * 0.0035));
       } else if (this.isDragging) {
         const dx = e.clientX - this.lastMouse.x;
         const dy = e.clientY - this.lastMouse.y;
         this.lastMouse = { x: e.clientX, y: e.clientY };
         this.camYaw -= dx * 0.006;
-        this.camPitch = Math.max(0.22, Math.min(1.15, this.camPitch + dy * 0.004));
+        this.camPitch = Math.max(-0.45, Math.min(1.05, this.camPitch + dy * 0.004));
       }
     });
     this.canvas.addEventListener("dblclick", () => {
@@ -497,8 +490,8 @@ export class OpenWorld3D {
       }
     });
     this.canvas.addEventListener("wheel", (e) => {
-      if (!this.running) return;
-      this.camDist = Math.max(4.5, Math.min(14.0, this.camDist + e.deltaY * 0.006));
+      if (!this.running || this.cameraMode === "first") return;
+      this.camDist = Math.max(4.0, Math.min(13.0, this.camDist + e.deltaY * 0.006));
     }, { passive: true });
 
     window.addEventListener("resize", () => {
@@ -513,35 +506,73 @@ export class OpenWorld3D {
     this.vy = 6.5;
   }
 
-  useRadar() {
-    if (this.status !== "playing" || this.radarCooldown > 0) return;
-    this.radarCooldown = 8.0;
-    const cx = Math.round(this.px);
-    const cz = Math.round(this.pz);
+  _findNearestMine(maxDist = 2.4) {
     let best = null;
-    let bestD2 = Infinity;
-    for (const t of this.tiles.values()) {
-      if (t.hasMine && !t.mineExploded) {
-        const d2 = (t.gx - cx) ** 2 + (t.gz - cz) ** 2;
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          best = t;
-        }
+    let bestD = maxDist;
+    for (const m of this.mines) {
+      if (!m.active) continue;
+      const d = Math.hypot(m.x - this.px, m.z - this.pz);
+      if (d < bestD) {
+        bestD = d;
+        best = m;
       }
     }
-    this.radarTarget = best ? { gx: best.gx, gz: best.gz } : null;
-    if (best) {
-      this.beaconMesh.position.set(best.gx, 2.25, best.gz);
-      this.beaconMesh.visible = true;
+    return best;
+  }
+
+  defuseNearestMine() {
+    if (this.status !== "playing") return;
+    const m = this._findNearestMine(2.5);
+    if (!m) return;
+    m.active = false;
+    this.scene.remove(m.mesh);
+    this.minesDefused++;
+    this.score += 100;
+    this.cb.onEvent({ kind: "bark", text: "ЛЕПЕСТОК ОБЕЗВРЕЖЕН! +100" });
+  }
+
+  grabOrDropMine() {
+    if (this.status !== "playing") return;
+    if (this.carryingMine) {
+      // Положить мину прямо перед Патроном (например, на дорогу перед ТЦК!)
+      const dropX = this.px - Math.sin(this.camYaw) * 1.1;
+      const dropZ = this.pz - Math.cos(this.camYaw) * 1.1;
+      this.carryingMine = false;
+      this.carriedMineMesh.visible = false;
+      this._spawnMineEntity(dropX, dropZ);
+      this.cb.onEvent({ kind: "bark", text: "МИНА ПОЛОЖЕНА!" });
+      return;
     }
-    for (const d of this.drones) {
-      const dx = d.x - this.px;
-      const dz = d.z - this.pz;
-      const dist = Math.hypot(dx, dz) || 1;
-      d.x += (dx / dist) * 3.5;
-      d.z += (dz / dist) * 3.5;
-    }
-    this.cb.onEvent({ kind: "radar", text: "ГАВ-РАДАР!" });
+
+    const m = this._findNearestMine(2.5);
+    if (!m) return;
+    m.active = false;
+    this.scene.remove(m.mesh);
+    this.carryingMine = true;
+    this.carriedMineMesh.visible = true;
+    this.cb.onEvent({ kind: "bark", text: "НЕСЁМ ЛЕПЕСТОК В ЗУБАХ!" });
+  }
+
+  _spawnTckVan() {
+    if (this.tckVans.length >= 4) return;
+    const roadSnap = (v) => Math.round(v / 12) * 12;
+    const onXRoad = Math.random() < 0.5;
+    const sx = onXRoad ? roadSnap(this.px + (Math.random() < 0.5 ? 12 : -12)) : this.px + (Math.random() - 0.5) * 20;
+    const sz = !onXRoad ? roadSnap(this.pz + (Math.random() < 0.5 ? 12 : -12)) : this.pz + (Math.random() - 0.5) * 20;
+    const dir = onXRoad ? (Math.random() < 0.5 ? 0 : Math.PI) : (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+
+    const mesh = this._buildTckVanMesh();
+    mesh.position.set(sx, 0, sz);
+    mesh.rotation.y = dir;
+    this.scene.add(mesh);
+    this.tckVans.push({
+      x: sx,
+      z: sz,
+      yaw: dir,
+      speed: 3.4 + Math.random() * 1.2,
+      turnTimer: 3.0 + Math.random() * 3.0,
+      mesh,
+    });
   }
 
   update(dt) {
@@ -551,11 +582,11 @@ export class OpenWorld3D {
     }
 
     if (this.status === "playing") {
-      if (this.radarCooldown > 0) this.radarCooldown = Math.max(0, this.radarCooldown - dt);
       if (this.sootTimer > 0) this.sootTimer = Math.max(0, this.sootTimer - dt);
 
-      const turn = (this.pressed.has("KeyE") || this.pressed.has("ArrowRight") ? 1 : 0) -
-                   (this.pressed.has("KeyQ") || this.pressed.has("ArrowLeft") ? 1 : 0);
+      const turn = (this.pressed.has("KeyE") ? 0 : 0) +
+                   (this.pressed.has("ArrowRight") ? 1 : 0) -
+                   (this.pressed.has("ArrowLeft") ? 1 : 0);
       this.camYaw -= turn * 2.4 * dt;
 
       const fwd = (this.pressed.has("KeyW") || this.pressed.has("ArrowUp") ? 1 : 0) -
@@ -565,13 +596,12 @@ export class OpenWorld3D {
       if (fwd !== 0 || strafe !== 0) {
         const sinY = Math.sin(this.camYaw);
         const cosY = Math.cos(this.camYaw);
-        // Вектор взгляда камеры вперёд: (-sinY, -cosY)
         let wx = -fwd * sinY + strafe * cosY;
         let wz = -fwd * cosY - strafe * sinY;
         const mag = Math.hypot(wx, wz) || 1;
         wx /= mag;
         wz /= mag;
-        const speed = 5.0;
+        const speed = 5.4;
 
         const nx = this.px + wx * speed * dt;
         const nz = this.pz + wz * speed * dt;
@@ -579,7 +609,7 @@ export class OpenWorld3D {
         if (!this.getTile(Math.round(this.px), Math.round(nz)).prop) this.pz = nz;
 
         this.patronYaw = Math.atan2(wx, wz);
-        this.walkPhase += dt * 15.0;
+        this.walkPhase += dt * 16.0;
       }
 
       if (this.py > 0 || this.vy !== 0) {
@@ -591,37 +621,20 @@ export class OpenWorld3D {
         }
       }
 
-      const cx = Math.round(this.px);
-      const cz = Math.round(this.pz);
-      const key = `${cx},${cz}`;
-      if (key !== this.lastTileKey) {
-        this.lastTileKey = key;
-        this._syncVisibleTiles(cx, cz);
-        this._enterTile(cx, cz);
-      }
-
-      this._updatePrimedMines(dt);
+      this._syncVisibleTiles(Math.round(this.px), Math.round(this.pz));
+      this._checkPickupsAndMines();
+      this._updateTckVans(dt);
       this._updateDrones(dt);
 
-      if (this.comboWindow > 0) {
-        this.comboWindow -= dt;
-        if (this.comboWindow <= 0) {
-          if (this.comboCount >= 2) {
-            const bonus = (this.comboCount - 1) * 100;
-            this.score += bonus;
-            this.cb.onEvent({ kind: "combo", text: `МЕГА-БАБАХ x${this.comboCount}! +${bonus}` });
-          }
-          this.comboCount = 0;
-        }
+      // Подсветка ближайшего лепестка, если можно разминировать/взять
+      const near = this._findNearestMine(2.5);
+      if (this.highlightedMine && this.highlightedMine !== near) {
+        this.highlightedMine.mesh.userData.wings.forEach((w) => (w.material = this.materials.lepestokWing));
       }
-
-      if (this.radarTarget) {
-        const rt = this.getTile(this.radarTarget.gx, this.radarTarget.gz);
-        if (!rt.hasMine || rt.mineExploded) {
-          this.radarTarget = null;
-          this.beaconMesh.visible = false;
-        }
+      if (near) {
+        near.mesh.userData.wings.forEach((w) => (w.material = this.materials.lepestokHighlight));
       }
+      this.highlightedMine = near;
 
       if (this.hp <= 0) {
         this.hp = 0;
@@ -630,7 +643,7 @@ export class OpenWorld3D {
         this.cb.onGameOver({
           score: this.score,
           mines: this.minesDefused,
-          drones: this.dronesDestroyed,
+          tck: this.tckBlown,
         });
       }
     }
@@ -642,13 +655,15 @@ export class OpenWorld3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  _enterTile(gx, gz) {
-    const t = this.getTile(gx, gz);
-    const wasRevealed = t.revealed;
-    t.revealed = true;
-
+  _checkPickupsAndMines() {
+    // Косточка под лапами
+    const t = this.getTile(Math.round(this.px), Math.round(this.pz));
     if (t.hasBone) {
       t.hasBone = false;
+      if (t.boneMesh && t.group) {
+        t.group.remove(t.boneMesh);
+        t.boneMesh = null;
+      }
       this.score += 50;
       if (this.hp < this.maxHp) {
         this.hp += 1;
@@ -659,103 +674,106 @@ export class OpenWorld3D {
       }
     }
 
-    if (t.hasMine && !t.mineExploded) {
-      this._detonateMine(t, true, "explosion");
-    } else if (!wasRevealed) {
-      this.safeStreak++;
-      this.score += 10;
-      this.cb.onEvent({ kind: "step", text: "" });
-      if (this.safeStreak >= 5) {
-        this.safeStreak = 0;
-        if (this.hp < this.maxHp) {
-          this.hp += 1;
-          this.cb.onEvent({ kind: "heal", text: "+1 Броня!" });
+    // Неосторожный наезд прямо на лепесток (< 0.48 блока)
+    if (this.py < 0.35) {
+      for (const m of this.mines) {
+        if (!m.active) continue;
+        if (Math.hypot(m.x - this.px, m.z - this.pz) < 0.48) {
+          this._explodeMine(m, "explosion", "НАСТУПИЛ НА ЛЕПЕСТОК! -1 HP");
+          this.hp -= 1;
+          this.sootTimer = 1.5;
+          break;
         }
       }
     }
-
-    this._refreshTileVisual(t);
   }
 
-  _detonateMine(t, byPatron, reason) {
-    if (!t.hasMine || t.mineExploded) return;
-    t.mineExploded = true;
-    t.primedTimer = 0;
+  _explodeMine(m, soundKind, label) {
+    m.active = false;
+    this.scene.remove(m.mesh);
+    const t = this.getTile(Math.round(m.x), Math.round(m.z));
     t.crater = true;
-    t.revealed = true;
-    this.minesDefused++;
-    this.comboCount++;
-    this.comboWindow = 0.9;
-
-    this._spawnExplosionCubes(t.gx, t.gz);
+    if (t.groundMesh) t.groundMesh.material = this.materials.crater;
+    this._spawnExplosionCubes(m.x, m.z, 20);
     this.shakeTimer = 0.28;
-    this._refreshTileVisual(t);
-    this._refreshNumbersAround(t.gx, t.gz);
-
-    if (byPatron) {
-      this.hp -= 1;
-      this.score += 100;
-      this.sootTimer = 1.6;
-      this.cb.onEvent({ kind: "explosion", text: "БАБАХ! -1 HP", boom: true });
-    } else if (reason === "chain") {
-      this.score += 150;
-      this.cb.onEvent({ kind: "chain_explosion", text: "ЦЕПНАЯ! +150", boom: true });
-    } else if (reason === "drone") {
-      this.score += 250;
-      this.cb.onEvent({ kind: "drone_mine", text: "FPV -> МИНА! +250", boom: true });
-    }
-
-    for (const [dx, dz] of NEIGHBORS) {
-      const nt = this.tiles.get(`${t.gx + dx},${t.gz + dz}`);
-      if (nt && nt.hasMine && !nt.mineExploded && nt.primedTimer <= 0) {
-        nt.primedTimer = 1.15;
-        this._refreshTileVisual(nt);
-      }
-    }
+    this.cb.onEvent({ kind: soundKind, text: label, boom: true });
   }
 
-  _updatePrimedMines(dt) {
-    const blinkMat = Math.floor(performance.now() / 120) % 2 === 0 ? this.materials.minePrimed : this.materials.mineWarn;
-    const toBoom = [];
-    for (const t of this.tiles.values()) {
-      if (t.hasMine && !t.mineExploded && t.primedTimer > 0) {
-        t.primedTimer -= dt;
-        if (t.mineMesh) t.mineMesh.material = blinkMat;
-        if (t.primedTimer <= 0) toBoom.push(t);
-      }
+  _updateTckVans(dt) {
+    this.tckSpawnTimer -= dt;
+    if (this.tckSpawnTimer <= 0) {
+      this.tckSpawnTimer = 7.0;
+      this._spawnTckVan();
     }
-    for (const t of toBoom) {
-      this._detonateMine(t, false, "chain");
-      if (Math.hypot(this.px - t.gx, this.pz - t.gz) <= 1.35 && this.py < 0.45) {
-        this.hp -= 1;
-        this.sootTimer = 1.4;
-        this.cb.onEvent({ kind: "explosion", text: "Волна! -1 HP", boom: true });
+
+    const alive = [];
+    for (const v of this.tckVans) {
+      v.turnTimer -= dt;
+      if (v.turnTimer <= 0) {
+        v.turnTimer = 3.0 + Math.random() * 3.5;
+        v.yaw += (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
       }
-      this.drones = this.drones.filter((d) => {
-        if (Math.hypot(d.x - t.gx, d.z - t.gz) <= 1.6) {
-          this.dronesDestroyed++;
-          this.score += 200;
-          this._spawnExplosionCubes(d.x, d.z);
-          this.scene.remove(d.mesh);
-          this.cb.onEvent({ kind: "drone_blast", text: "Дрон сбит волной! +200", boom: true });
-          return false;
+      v.x += Math.sin(v.yaw) * v.speed * dt;
+      v.z += Math.cos(v.yaw) * v.speed * dt;
+      v.mesh.position.set(v.x, 0, v.z);
+      v.mesh.rotation.y = v.yaw;
+
+      if (v.mesh.userData.beacon) {
+        v.mesh.userData.beacon.material.color.setHex(
+          Math.floor(performance.now() / 160) % 2 === 0 ? 0x3b82f6 : 0xef4444
+        );
+      }
+
+      // Наезд машины ТЦК на мину-лепесток!
+      let blown = false;
+      for (const m of this.mines) {
+        if (!m.active) continue;
+        if (Math.hypot(m.x - v.x, m.z - v.z) < 1.15) {
+          blown = true;
+          this.tckBlown++;
+          this.score += 500;
+          this._explodeMine(m, "combo", "МАШИНА ТЦК ВЗОРВАЛАСЬ НА МИНЕ! +500");
+          this._spawnExplosionCubes(v.x, v.z, 30);
+          this.scene.remove(v.mesh);
+          break;
         }
-        return true;
-      });
+      }
+      if (blown) continue;
+
+      // Сбила Патрона
+      if (Math.hypot(this.px - v.x, this.pz - v.z) < 1.15 && this.py < 0.8) {
+        this.hp -= 1;
+        this.sootTimer = 1.2;
+        const dx = this.px - v.x;
+        const dz = this.pz - v.z;
+        const d = Math.hypot(dx, dz) || 1;
+        this.px += (dx / d) * 1.8;
+        this.pz += (dz / d) * 1.8;
+        this.cb.onEvent({ kind: "explosion", text: "СБИЛ БУСИК ТЦК! -1 HP", boom: false });
+      }
+
+      // Удаляем слишком далёкие машины
+      if (Math.hypot(v.x - this.px, v.z - this.pz) > 36) {
+        this.scene.remove(v.mesh);
+        continue;
+      }
+      alive.push(v);
     }
+    this.tckVans = alive;
   }
 
   _updateDrones(dt) {
     this.droneSpawnTimer -= dt;
     if (this.droneSpawnTimer <= 0) {
-      this.droneSpawnTimer = 10.5;
+      this.droneSpawnTimer = 10.0;
       const ang = Math.random() * Math.PI * 2;
       const d = {
-        x: this.px + Math.cos(ang) * 12,
+        x: this.px + Math.cos(ang) * 14,
         y: 1.5,
-        z: this.pz + Math.sin(ang) * 12,
-        speed: 2.3,
+        z: this.pz + Math.sin(ang) * 14,
+        speed: 3.1,
         bob: 0,
+        life: 16.0,
         mesh: this._buildDroneMesh(),
       };
       this.scene.add(d.mesh);
@@ -764,34 +782,49 @@ export class OpenWorld3D {
 
     const alive = [];
     for (const d of this.drones) {
-      d.bob += dt * 7;
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.scene.remove(d.mesh);
+        continue;
+      }
+      d.bob += dt * 8;
       const dx = this.px - d.x;
       const dz = this.pz - d.z;
       const dist = Math.hypot(dx, dz) || 1;
       d.x += (dx / dist) * d.speed * dt;
       d.z += (dz / dist) * d.speed * dt;
-      d.y = 1.35 + Math.sin(d.bob) * 0.16;
+      d.y = 1.25 + Math.sin(d.bob) * 0.16;
       d.mesh.position.set(d.x, d.y, d.z);
       d.mesh.rotation.y = Math.atan2(dx, dz);
       if (d.mesh.userData.rotors) {
         for (const r of d.mesh.userData.rotors) r.rotation.y += dt * 28;
       }
 
-      const mt = this.getTile(Math.round(d.x), Math.round(d.z));
-      if (mt.hasMine && !mt.mineExploded && Math.hypot(d.x - mt.gx, d.z - mt.gz) < 0.6) {
-        this.dronesDestroyed++;
-        this.scene.remove(d.mesh);
-        this._detonateMine(mt, false, "drone");
-        continue;
+      // Если дрон врезался в бусик ТЦК -> оба взрываются!
+      let hitVan = false;
+      for (let i = 0; i < this.tckVans.length; i++) {
+        const v = this.tckVans[i];
+        if (Math.hypot(d.x - v.x, d.z - v.z) < 1.3) {
+          hitVan = true;
+          this.tckBlown++;
+          this.score += 400;
+          this._spawnExplosionCubes(v.x, v.z, 28);
+          this.scene.remove(v.mesh);
+          this.tckVans.splice(i, 1);
+          this.scene.remove(d.mesh);
+          this.cb.onEvent({ kind: "drone_mine", text: "FPV ВЛЕТЕЛ В ТЦК! +400", boom: true });
+          break;
+        }
       }
+      if (hitVan) continue;
 
-      if (Math.hypot(this.px - d.x, this.pz - d.z) < 0.6 && this.py < 0.55) {
-        this.hp -= 2;
-        this.dronesDestroyed++;
-        this.sootTimer = 1.8;
-        this._spawnExplosionCubes(d.x, d.z);
+      // Попадание по Патрону
+      if (Math.hypot(this.px - d.x, this.pz - d.z) < 0.65 && this.py < 0.55) {
+        this.hp -= 1;
+        this.sootTimer = 1.6;
+        this._spawnExplosionCubes(d.x, d.z, 20);
         this.scene.remove(d.mesh);
-        this.cb.onEvent({ kind: "drone_hit", text: "FPV-ДРОН! -2 HP", boom: true });
+        this.cb.onEvent({ kind: "drone_hit", text: "FPV ПОПАЛ! -1 HP", boom: true });
         continue;
       }
 
@@ -801,9 +834,9 @@ export class OpenWorld3D {
     this.cb.onDroneCount(this.status === "playing" ? this.drones.length : 0);
   }
 
-  _spawnExplosionCubes(wx, wz) {
+  _spawnExplosionCubes(wx, wz, count = 20) {
     const cols = [0xef4444, 0xf97316, 0xfacc15, 0x4b5563];
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(
         this.geometries.particle,
         new THREE.MeshLambertMaterial({ color: cols[i % cols.length] })
@@ -812,13 +845,13 @@ export class OpenWorld3D {
       m.castShadow = true;
       this.scene.add(m);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2.0 + Math.random() * 5.0;
+      const spd = 2.0 + Math.random() * 5.5;
       this.particles.push({
         mesh: m,
         vx: Math.cos(ang) * spd,
-        vy: 3.8 + Math.random() * 5.0,
+        vy: 3.8 + Math.random() * 5.2,
         vz: Math.sin(ang) * spd,
-        ttl: 0.55 + Math.random() * 0.4,
+        ttl: 0.55 + Math.random() * 0.45,
       });
     }
   }
@@ -858,39 +891,46 @@ export class OpenWorld3D {
     const bodyMat = this.sootTimer > 0 ? this.materials.pSoot : this.materials.pWhite;
     this.patronBody.material = bodyMat;
     this.patronHead.material = bodyMat;
-
-    if (this.beaconMesh.visible) {
-      this.beaconMesh.rotation.y += dt * 3;
-    }
   }
 
   _updateCamera(dt) {
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-    const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * 0.35 : 0;
-    const sy = this.shakeTimer > 0 ? (Math.random() - 0.5) * 0.25 : 0;
+    const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * 0.3 : 0;
+    const sy = this.shakeTimer > 0 ? (Math.random() - 0.5) * 0.2 : 0;
 
-    const horiz = Math.cos(this.camPitch) * this.camDist;
-    const vert = Math.sin(this.camPitch) * this.camDist;
-    this.camera.position.set(
-      this.px + Math.sin(this.camYaw) * horiz + sx,
-      this.py + 0.8 + vert + sy,
-      this.pz + Math.cos(this.camYaw) * horiz
-    );
-    this.camera.lookAt(this.px, this.py + 0.6, this.pz);
+    if (this.cameraMode === "first") {
+      // 1-е лицо: из глаз Патрона
+      this.camera.position.set(this.px + sx, this.py + 0.78 + sy, this.pz);
+      const lookX = this.px - Math.sin(this.camYaw) * Math.cos(this.camPitch) * 5;
+      const lookY = this.py + 0.78 - Math.sin(this.camPitch) * 5;
+      const lookZ = this.pz - Math.cos(this.camYaw) * Math.cos(this.camPitch) * 5;
+      this.camera.lookAt(lookX, lookY, lookZ);
+    } else {
+      // 3-е лицо: за спиной Патрона
+      const pitch = Math.max(0.15, this.camPitch);
+      const horiz = Math.cos(pitch) * this.camDist;
+      const vert = Math.sin(pitch) * this.camDist;
+      this.camera.position.set(
+        this.px + Math.sin(this.camYaw) * horiz + sx,
+        this.py + 0.8 + vert + sy,
+        this.pz + Math.cos(this.camYaw) * horiz
+      );
+      this.camera.lookAt(this.px, this.py + 0.65, this.pz);
+    }
 
-    this.sun.position.set(this.px + 12, 22, this.pz + 10);
+    this.sun.position.set(this.px + 14, 24, this.pz + 12);
     this.sun.target.position.set(this.px, 0, this.pz);
   }
 
   _emitHud() {
-    const adj = this.activeMinesAdjacent(Math.round(this.px), Math.round(this.pz));
     this.cb.onHud({
       hp: this.hp,
-      adj,
       mines: this.minesDefused,
-      safeStreak: this.safeStreak,
+      tck: this.tckBlown,
       score: this.score,
-      radarCd: this.radarCooldown,
+      carrying: this.carryingMine,
+      nearMine: Boolean(this.highlightedMine),
+      cameraMode: this.cameraMode,
     });
   }
 }
