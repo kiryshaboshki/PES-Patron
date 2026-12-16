@@ -61,11 +61,17 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
     hpBar.innerHTML = vests;
     hudStats.textContent = `Разминировано: ${state.mines} | ТЦК взорвано: ${state.tck} | Очки: ${state.score}`;
 
-    if (state.carrying) {
-      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить на дорогу";
+    if (state.nearUhilyant) {
+      actionPrompt.textContent = "[E / ЛКМ] Куснуть ухилянта (+120) — или загони его к ТЦК (+350)!";
+      actionPrompt.style.display = "block";
+    } else if (state.carrying) {
+      const mname = state.carrying === "antitank" ? "ПТ-МИНА (под ТЦК!)" : "ЛЕПЕСТОК";
+      actionPrompt.textContent = `В зубах ${mname}! [G / ПКМ] — положить на дорогу`;
       actionPrompt.style.display = "block";
     } else if (state.nearMine) {
-      actionPrompt.textContent = "[E / ЛКМ] Разминировать (+100)  |  [G / ПКМ] Взять в зубы";
+      const pts = state.nearMine === "antitank" ? "+150" : "+100";
+      const label = state.nearMine === "antitank" ? "ПТ-мину" : "Лепесток";
+      actionPrompt.textContent = `[E / ЛКМ] Разминировать ${label} (${pts})  |  [G / ПКМ] Взять в зубы`;
       actionPrompt.style.display = "block";
     } else {
       actionPrompt.style.display = "none";
