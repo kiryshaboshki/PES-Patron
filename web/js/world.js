@@ -563,7 +563,7 @@ export class OpenWorld3D {
     this.travisEvent = null;
     this.titansEvent = null;
     this.partyEvent = null;
-    this.inventory = { sarmat: 0, chapman: 0, superVest: 0, droneKey: 0, titans: 0, emoParty: 0 };
+    this.inventory = { sarmat: 1, chapman: 1, superVest: 1, droneKey: 1, titans: 1, emoParty: 1 };
     this.rebTimer = 0;
     this.superVestTimer = 0;
     this.megaDroneTimer = 0;
@@ -607,10 +607,6 @@ export class OpenWorld3D {
     this._syncVisibleTiles(0, 0);
     this._spawnTckVan();
     this._spawnUhilyant();
-    // Стартовые редкие предметы неподалёку, чтобы сразу можно было затестить все механики
-    this._spawnSpecialPickup(6, 5, "droneKey", 0xfacc15, 0x38bdf8);
-    this._spawnSpecialPickup(-6, 5, "titans", 0x7e22ce, 0xef4444);
-    this._spawnSpecialPickup(5, -6, "emoParty", 0xec4899, 0xa855f7);
     this._emitHud();
   }
 
@@ -666,18 +662,18 @@ export class OpenWorld3D {
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
-      } else if (r2 >= 0.090 && r2 < 0.0925) {
-        // Маленький шанс спавна редких предметов по карте (~0.25%)
+      } else if (r2 >= 0.090 && r2 < 0.0915) {
+        // Низкий шанс спавна редких предметов по карте (~0.15%)
         const roll = hash2D(this.seed + 333, gx, gz);
-        if (roll < 0.05) {
+        if (roll < 0.16) {
           this._spawnSpecialPickup(gx, gz, "chapman", 0x451a03, 0xf59e0b);
-        } else if (roll < 0.12) {
+        } else if (roll < 0.32) {
           this._spawnSpecialPickup(gx, gz, "superVest", 0x365314, 0xfacc15);
-        } else if (roll < 0.37) {
+        } else if (roll < 0.50) {
           this._spawnSpecialPickup(gx, gz, "droneKey", 0xfacc15, 0x38bdf8);
-        } else if (roll < 0.62) {
+        } else if (roll < 0.68) {
           this._spawnSpecialPickup(gx, gz, "titans", 0x7e22ce, 0xef4444);
-        } else if (roll < 0.87) {
+        } else if (roll < 0.85) {
           this._spawnSpecialPickup(gx, gz, "emoParty", 0xec4899, 0xa855f7);
         } else {
           const rm = this._buildSarmatRemoteMesh();
@@ -1217,7 +1213,7 @@ export class OpenWorld3D {
         this.inventory[p.kind] = (this.inventory[p.kind] || 0) + 1;
         const labels = {
           chapman: "ПАЧКА ШОКОЛАДНОГО ЧАПМАНА! [C] — ПОКУРИТЬ (+1 HP)",
-          superVest: "СУПЕР БРОНЕЖИЛЕТ! [X] — АКТИВИРОВАТЬ (30с)",
+          superVest: "СУПЕР БРОНЕЖИЛЕТ! [X] — АКТИВИРОВАТЬ (5с)",
           droneKey: "КЛЮЧ ОТ БОЛЬШОГО FPV! [Z] — ПОЛЕТАТЬ (30с)",
           titans: "БИТВА ТИТАНОВ! [U] — ПРИЗВАТЬ ЗЕЛЕНСКОГО И ПУТИНА",
           emoParty: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! [P] — ТУСА",
@@ -1906,8 +1902,8 @@ export class OpenWorld3D {
   useSuperVest() {
     if (this.status !== "playing" || !this.inventory.superVest) return;
     this.inventory.superVest--;
-    this.superVestTimer = 30.0;
-    this.cb.onEvent({ kind: "heal", text: "СУПЕР БРОНЕЖИЛЕТ (30с): ПРЫГАЙ НА FPV!" });
+    this.superVestTimer = 5.0;
+    this.cb.onEvent({ kind: "heal", text: "СУПЕР БРОНЕЖИЛЕТ (5с): ПРЫГАЙ НА FPV!" });
   }
 
   useMegaDrone() {
