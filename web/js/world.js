@@ -2039,14 +2039,22 @@ export class OpenWorld3D {
     this.partyEvent = { timer: 120.0, gf, boombox, extracting: false, tckBus: null };
     this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 2 МИНУТЫ!" });
 
-    // Секрет: если во время Битвы Титанов включить тусу — побеждает Зеленский, но Путин лёжа нажимает Красную Кнопку!
+    // Секрет: если во время Битвы Титанов включить тусу — анимация победы Зеленского, затем Путин лёжа жмёт Красную Кнопку!
     if (this.titansEvent && !this.titansEvent.finished) {
       const te = this.titansEvent;
       te.finished = true;
-      // Путин падает на спину/бок, рядом появляется Красная Кнопка
-      te.putin.rotation.x = -Math.PI / 2;
-      te.putin.position.y = 0.7;
 
+      // Мега-молния Зевса с неба в Путина
+      const megaBolt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 22.0, 0.85),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      megaBolt.position.set(te.cx - 5.5, 11.0, te.cz);
+      this.scene.add(megaBolt);
+      this.titanEffects.push({ mesh: megaBolt, ttl: 0.9 });
+      this._spawnExplosionCubes(te.cx - 5.5, te.cz, 28);
+
+      // Тумба с Красной Кнопкой рядом с рукой Путина
       const btnGroup = new THREE.Group();
       const ped = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.7, 1.1),
@@ -2054,18 +2062,25 @@ export class OpenWorld3D {
       );
       ped.position.y = 0.35;
       const redBtn = new THREE.Mesh(
-        new THREE.BoxGeometry(0.65, 0.25, 0.65),
+        new THREE.BoxGeometry(0.65, 0.28, 0.65),
         new THREE.MeshBasicMaterial({ color: 0xef4444 })
       );
-      redBtn.position.y = 0.8;
+      redBtn.position.y = 0.84;
       btnGroup.add(ped, redBtn);
-      btnGroup.position.set(te.cx - 3.2, 0, te.cz + 1.4);
+      btnGroup.position.set(te.cx - 3.6, 0, te.cz + 1.3);
       this.scene.add(btnGroup);
 
-      te.redButtonSeq = { phase: "reaching", timer: 0, btnMesh: btnGroup };
+      te.redButtonSeq = {
+        phase: "zelensky_win",
+        timer: 0,
+        btnMesh: btnGroup,
+        redBtn,
+        pressed: false,
+      };
       this.cb.onEvent({
         kind: "titan_end",
-        text: "ЗЕЛЕНСКИЙ ПОБЕДИЛ... НО ПУТИН ЛЁЖА ТЯНЕТСЯ К КРАСНОЙ КНОПКЕ!",
+        text: "ЗЕЛЕНСКИЙ ПОБЕДИЛ МЕГА-МОЛНИЕЙ!!",
+        boomPos: { x: te.cx - 5.5, y: 2.5, z: te.cz },
       });
     }
   }
@@ -2143,10 +2158,40 @@ export class OpenWorld3D {
       } else if (te.redButtonSeq) {
         const rb = te.redButtonSeq;
         rb.timer += dt;
-        if (rb.phase === "reaching") {
-          // Путин лёжа тянется рукой и жмёт Красную Кнопку (2.4 сек)
+        if (rb.phase === "zelensky_win") {
+          // Фаза 1 (2.2с): Путин падает на спину, Зеленский победно прыгает и машет руками!
+          const fallT = Math.min(1.0, rb.timer / 0.85);
+          if (te.putin) {
+            te.putin.rotation.x = -fallT * (Math.PI / 2);
+            te.putin.position.y = 0.7 * fallT;
+          }
+          if (te.zelensky) {
+            te.zelensky.position.y = Math.abs(Math.sin(rb.timer * 7.5)) * 1.3;
+            te.zelensky.rotation.y += dt * 4.5;
+            if (te.zelensky.userData.armL) {
+              te.zelensky.userData.armL.rotation.x = -2.6 + Math.sin(rb.timer * 10) * 0.3;
+              te.zelensky.userData.armR.rotation.x = -2.6 - Math.sin(rb.timer * 10) * 0.3;
+            }
+          }
+          if (rb.timer >= 2.2) {
+            rb.phase = "reaching";
+            rb.timer = 0;
+            this.cb.onEvent({ kind: "bark", text: "ПУТИН ЛЁЖА ТЯНЕТСЯ К КРАСНОЙ КНОПКЕ!" });
+          }
+        } else if (rb.phase === "reaching") {
+          // Фаза 2 (2.4с): Путин поднимает руку и с силой вжимает красную кнопку!
           if (te.putin && te.putin.userData.armR) {
-            te.putin.userData.armR.rotation.x = -1.2 - Math.sin(rb.timer * 4.0) * 0.4;
+            if (rb.timer < 1.3) {
+              te.putin.userData.armR.rotation.x = -0.4 - (rb.timer / 1.3) * 1.8;
+            } else {
+              te.putin.userData.armR.rotation.x = -2.2 + Math.min(1.0, (rb.timer - 1.3) / 0.35) * 1.1;
+            }
+          }
+          if (rb.timer >= 1.65 && !rb.pressed) {
+            rb.pressed = true;
+            rb.redBtn.position.y = 0.68; // кнопка физически утапливается!
+            rb.redBtn.material = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+            this._spawnExplosionCubes(te.cx - 3.6, te.cz + 1.3, 10);
           }
           if (te.zelensky) {
             te.zelensky.position.y = Math.abs(Math.sin(rb.timer * 5.0)) * 0.5;
@@ -2157,10 +2202,10 @@ export class OpenWorld3D {
             this._triggerSarmatStrike(te.cx + 5.5, te.cz, 5.0, true, true);
           }
         } else if (rb.phase === "sarmat_incoming" && te.zelensky) {
-          // 5 секунд Сармат летит: Зеленский смотрит наверх, прыгает и пытается убежать, но не успевает!
-          te.zelensky.rotation.x = -0.35; // задирает голову вверх
+          // Фаза 3 (5с): Зеленский смотрит наверх, прыгает и пытается убежать, но не успевает!
+          te.zelensky.rotation.x = -0.42;
           te.zelensky.position.y = Math.abs(Math.sin(rb.timer * 10.0)) * 1.4;
-          te.zelensky.position.x += 1.9 * dt; // бежит слишком медленно для радиуса 18 блоков!
+          te.zelensky.position.x += 1.9 * dt;
           if (te.zelensky.userData.armL) {
             te.zelensky.userData.armL.rotation.x = -2.4 + Math.sin(rb.timer * 12) * 0.4;
             te.zelensky.userData.armR.rotation.x = -2.4 - Math.sin(rb.timer * 12) * 0.4;
