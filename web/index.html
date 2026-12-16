@@ -93,6 +93,17 @@
       position: fixed; width: 220px; transform: translate(-50%, -65%);
       pointer-events: none;
     }
+    #inv-bar {
+      position: fixed; top: 52px; left: 12px; z-index: 10;
+      display: none; flex-direction: column; gap: 6px;
+    }
+    .inv-btn {
+      border: 1px solid #4b5563; border-radius: 7px; background: rgba(20,26,22,0.88);
+      color: #e5e7eb; padding: 6px 10px; font-size: 12px; font-weight: 700;
+      cursor: pointer; text-align: left;
+    }
+    .inv-btn.ready { border-color: #84cc16; color: #fde047; }
+    .inv-btn:disabled { opacity: 0.45; cursor: default; }
     .hud-stats {
       font-family: Consolas, monospace; font-weight: 700; font-size: 14px; color: #e5e7eb;
     }
@@ -195,7 +206,7 @@
     <div class="hud-hp">
       <div class="hp-bar-outer">
         <div id="hp-bar-fill" class="hp-bar-fill"></div>
-        <div id="hp-bar-text" class="hp-bar-text">HP: 3 / 3</div>
+        <div id="hp-bar-text" class="hp-bar-text">HP: 5 / 5</div>
       </div>
     </div>
     <div class="hud-stats" id="hud-stats">Разминировано: 0 | ТЦК: 0 | Очки: 0</div>
@@ -207,6 +218,14 @@
       <button id="hud-restart" class="btn btn-red">Заново</button>
       <button id="hud-menu" class="btn btn-dark">Меню</button>
     </div>
+  </div>
+
+  <div id="inv-bar">
+    <button id="inv-chapman" class="inv-btn" disabled>[C] Чапман: 0</button>
+    <button id="inv-vest" class="inv-btn" disabled>[X] Супер-броник: 0</button>
+    <button id="inv-drone" class="inv-btn" disabled>[Z] Ключ FPV: 0</button>
+    <button id="inv-titans" class="inv-btn" disabled>[U] Титаны: 0</button>
+    <button id="inv-party" class="inv-btn" disabled>[P] Грязнулька: 0</button>
   </div>
 
   <div id="defuse-wrap"><div id="defuse-fill"></div></div>
@@ -235,7 +254,7 @@
         <input id="vol-sfx" type="range" min="0" max="100" value="95" />
       </div>
       <div class="slider-row">
-        <label>Песня концерта (Sicko Mode): <span id="lbl-vol-concert">100%</span></label>
+        <label>Песня концерта / тусы (Sicko Mode / Династия): <span id="lbl-vol-concert">100%</span></label>
         <input id="vol-concert" type="range" min="0" max="100" value="100" />
       </div>
       <div class="modal-footer">
@@ -264,10 +283,10 @@
         </div>
       </div>
       <div class="tut-row">
-        <div class="tut-icon">🚀</div>
+        <div class="tut-icon">🚬</div>
         <div>
-          <b>Антенна РЭБ (60с), Град и Сармат (T)</b>
-          <span>Подбери <b>Антенну РЭБ</b> — 60 сек защиты от всех FPV-дронов! Пульт Сармата (<b>T</b>) запускает Sicko Mode и ракету (прилёт 55с, концерт 30с)!</span>
+          <b>Расходники по кнопкам (5 HP максимум)</b>
+          <span><b>C</b> — Чапман (+1 HP), <b>X</b> — Супер-броник (прыгай на FPV 30с), <b>Z</b> — Ключ от FPV с пулемётами (30с), <b>U</b> — Битва Титанов (60с), <b>P</b> — Грязнулька + Мэдкид Династия!</span>
         </div>
       </div>
       <div class="tut-row">

@@ -78,6 +78,22 @@ export class OpenWorld3D {
     this.rebRingMesh.visible = false;
     this.patronGroup.add(this.rebRingMesh);
 
+    // Золотой щит Супер-бронежилета
+    this.superVestMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.2, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+    );
+    this.superVestMesh.rotation.x = -Math.PI / 2;
+    this.superVestMesh.position.y = 0.08;
+    this.superVestMesh.visible = false;
+    this.patronGroup.add(this.superVestMesh);
+
+    // Большой боевой FPV-дрон под Патроном
+    this.megaDroneMount = this._buildMegaDroneMesh();
+    this.megaDroneMount.position.set(0, -0.35, 0);
+    this.megaDroneMount.visible = false;
+    this.patronGroup.add(this.megaDroneMount);
+
     this.pressed = new Set();
     this.cameraMode = "third"; // "third" | "first"
     this.camYaw = 0.0;
@@ -212,6 +228,103 @@ export class OpenWorld3D {
     dish.position.set(0, 0.95, 0.08);
     dish.rotation.x = -0.35;
     g.add(base, mast, dish);
+    return g;
+  }
+
+  _buildPickupBox(color1, color2) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.28), new THREE.MeshLambertMaterial({ color: color1 }));
+    b.position.y = 0.22;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.10, 0.30), new THREE.MeshBasicMaterial({ color: color2 }));
+    stripe.position.y = 0.26;
+    g.add(b, stripe);
+    return g;
+  }
+
+  _buildMegaDroneMesh() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 1.5), new THREE.MeshLambertMaterial({ color: 0x1f2937 }));
+    const gunL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.9), new THREE.MeshLambertMaterial({ color: 0x111827 }));
+    gunL.position.set(-0.65, -0.1, 0.6);
+    const gunR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.9), new THREE.MeshLambertMaterial({ color: 0x111827 }));
+    gunR.position.set(0.65, -0.1, 0.6);
+    const rotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const rotors = [];
+    for (const [rx, rz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 0.14), rotMat);
+      r.position.set(rx, 0.18, rz);
+      g.add(r);
+      rotors.push(r);
+    }
+    g.add(body, gunL, gunR);
+    g.userData.rotors = rotors;
+    return g;
+  }
+
+  _buildEmoPatronMesh() {
+    const g = new THREE.Group();
+    const black = new THREE.MeshLambertMaterial({ color: 0x18181b });
+    const pink = new THREE.MeshBasicMaterial({ color: 0xec4899 });
+    const purple = new THREE.MeshLambertMaterial({ color: 0x581c87 });
+    const add = (w, h, d, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      g.add(m);
+      return m;
+    };
+    add(0.14, 0.30, 0.14, black, -0.15, 0.15, 0.18);
+    add(0.14, 0.30, 0.14, black, 0.15, 0.15, 0.18);
+    add(0.14, 0.30, 0.14, black, -0.15, 0.15, -0.18);
+    add(0.14, 0.30, 0.14, black, 0.15, 0.15, -0.18);
+    add(0.44, 0.32, 0.60, black, 0, 0.42, 0);
+    add(0.48, 0.30, 0.36, purple, 0, 0.44, 0.02);
+    add(0.38, 0.32, 0.34, black, 0, 0.70, 0.24);
+    // Розовая чёлка эмо-готки и ошейник
+    add(0.40, 0.16, 0.22, pink, 0.05, 0.82, 0.32);
+    add(0.24, 0.10, 0.24, pink, 0, 0.56, 0.22);
+    return g;
+  }
+
+  _buildBoomboxMesh() {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.45), new THREE.MeshLambertMaterial({ color: 0x111827 }));
+    box.position.y = 0.28;
+    const sp1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.06), new THREE.MeshBasicMaterial({ color: 0xec4899 }));
+    sp1.position.set(-0.24, 0.28, 0.24);
+    const sp2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.06), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+    sp2.position.set(0.24, 0.28, 0.24);
+    g.add(box, sp1, sp2);
+    return g;
+  }
+
+  _buildTitanMesh(isPutin) {
+    const g = new THREE.Group();
+    const suit = new THREE.MeshLambertMaterial({ color: isPutin ? 0x1e293b : 0x3f6212 });
+    const skin = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+    const hair = new THREE.MeshLambertMaterial({ color: isPutin ? 0xd1d5db : 0x271911 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: isPutin ? 0xef4444 : 0x38bdf8 });
+    const add = (w, h, d, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      g.add(m);
+      return m;
+    };
+    add(0.55, 1.5, 0.55, suit, -0.4, 0.75, 0);
+    add(0.55, 1.5, 0.55, suit, 0.4, 0.75, 0);
+    add(1.5, 1.6, 0.85, suit, 0, 2.3, 0);
+    if (isPutin) add(0.24, 0.9, 0.08, new THREE.MeshBasicMaterial({ color: 0xdc2626 }), 0, 2.4, 0.45);
+    const armL = add(0.42, 1.4, 0.42, suit, -1.05, 2.4, 0.1);
+    const armR = add(0.42, 1.4, 0.42, suit, 1.05, 2.4, 0.1);
+    add(0.95, 0.95, 0.95, skin, 0, 3.65, 0);
+    add(0.96, 0.22, 0.96, hair, 0, 4.1, 0);
+    if (!isPutin) add(0.75, 0.32, 0.15, hair, 0, 3.32, 0.44); // борода
+    add(0.18, 0.14, 0.08, eyeMat, -0.22, 3.72, 0.48);
+    add(0.18, 0.14, 0.08, eyeMat, 0.22, 3.72, 0.48);
+    g.userData.armL = armL;
+    g.userData.armR = armR;
+    g.scale.setScalar(2.4);
     return g;
   }
 
@@ -407,6 +520,17 @@ export class OpenWorld3D {
     });
     if (this.sarmatRemotes) this.sarmatRemotes.forEach((r) => this.scene.remove(r.mesh));
     if (this.rebAntennas) this.rebAntennas.forEach((a) => this.scene.remove(a.mesh));
+    if (this.specialPickups) this.specialPickups.forEach((p) => this.scene.remove(p.mesh));
+    if (this.bullets) this.bullets.forEach((b) => this.scene.remove(b.mesh));
+    if (this.titanEffects) this.titanEffects.forEach((e) => this.scene.remove(e.mesh));
+    if (this.titansEvent) {
+      this.scene.remove(this.titansEvent.putin);
+      if (this.titansEvent.zelensky) this.scene.remove(this.titansEvent.zelensky);
+    }
+    if (this.partyEvent) {
+      this.scene.remove(this.partyEvent.gf);
+      this.scene.remove(this.partyEvent.boombox);
+    }
     if (this.sarmatStrike) {
       this.scene.remove(this.sarmatStrike.ring);
       this.scene.remove(this.sarmatStrike.missile);
@@ -427,11 +551,22 @@ export class OpenWorld3D {
     this.gradStrikes = [];
     this.sarmatRemotes = [];
     this.rebAntennas = [];
+    this.specialPickups = [];
+    this.bullets = [];
+    this.titanEffects = [];
     this.sarmatStrike = null;
     this.travisEvent = null;
+    this.titansEvent = null;
+    this.partyEvent = null;
     this.hasSarmatRemote = false;
+    this.inventory = { chapman: 0, superVest: 0, droneKey: 0, titans: 0, emoParty: 0 };
     this.rebTimer = 0;
+    this.superVestTimer = 0;
+    this.megaDroneTimer = 0;
+    this.gunCooldown = 0;
     this.rebRingMesh.visible = false;
+    this.superVestMesh.visible = false;
+    this.megaDroneMount.visible = false;
     this.particles = [];
 
     this.px = 0;
@@ -445,8 +580,8 @@ export class OpenWorld3D {
     this.carriedLepestokMesh.visible = false;
     this.carriedAntiTankMesh.visible = false;
 
-    this.hp = 3;
-    this.maxHp = 3;
+    this.hp = 5;
+    this.maxHp = 5;
     this.score = 0;
     this.minesDefused = 0;
     this.tckBlown = 0;
@@ -523,6 +658,30 @@ export class OpenWorld3D {
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
+      } else if (r2 >= 0.090 && r2 < 0.098) {
+        // Редкие предметы по кнопке: Чапман, Супер-броник, Ключ от FPV, Титаны, Эмо-пати
+        const roll = hash2D(this.seed + 333, gx, gz);
+        let kind = "chapman";
+        let mesh;
+        if (roll < 0.30) {
+          kind = "chapman";
+          mesh = this._buildPickupBox(0x451a03, 0xf59e0b);
+        } else if (roll < 0.52) {
+          kind = "superVest";
+          mesh = this._buildPickupBox(0x365314, 0xfacc15);
+        } else if (roll < 0.68) {
+          kind = "droneKey";
+          mesh = this._buildPickupBox(0xfacc15, 0x111827);
+        } else if (roll < 0.84) {
+          kind = "titans";
+          mesh = this._buildPickupBox(0x7e22ce, 0xef4444);
+        } else {
+          kind = "emoParty";
+          mesh = this._buildPickupBox(0xec4899, 0x18181b);
+        }
+        mesh.position.set(gx, 0, gz);
+        this.scene.add(mesh);
+        this.specialPickups.push({ x: gx, z: gz, kind, mesh, active: true });
       } else if (r2 > 0.975) {
         hasBone = true;
       }
@@ -643,6 +802,16 @@ export class OpenWorld3D {
         this.grabOrDropMine();
       } else if (e.code === "KeyT") {
         this.launchSarmatFromRemote();
+      } else if (e.code === "KeyC") {
+        this.useChapman();
+      } else if (e.code === "KeyX") {
+        this.useSuperVest();
+      } else if (e.code === "KeyZ") {
+        this.useMegaDrone();
+      } else if (e.code === "KeyU") {
+        this.useTitansBattle();
+      } else if (e.code === "KeyP") {
+        this.useEmoParty();
       } else if (e.code === "KeyV") {
         this.toggleCameraMode();
       } else if (e.code === "KeyB") {
@@ -741,7 +910,7 @@ export class OpenWorld3D {
     const u = this._findNearestUhilyant(2.5);
     if (!u || u.downed) return false;
 
-    this.biteCooldown = 0.75; // защита от спама кнопки
+    this.biteCooldown = 3.0; // КД укусов 3 секунды!
     u.bites += 1;
     const dx = u.x - this.px;
     const dz = u.z - this.pz;
@@ -755,7 +924,9 @@ export class OpenWorld3D {
       this.uhilyantyScore++;
       const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
       const phrase = memes[Math.floor(Math.random() * memes.length)];
-      this.cb.onEvent({ kind: "scream", text: `${phrase} (+300)` });
+      this.cb.onEvent({ kind: "scream", text: `${phrase} — ТЦК УЖЕ ЕДУТ! +300` });
+      // За ухилянтом после 5-го укуса специально выезжает ТЦК!
+      this._spawnTckForUhilyant(u);
     } else if (u.bites >= 3) {
       u.panicTimer = 4.0;
       this.score += 120;
@@ -848,12 +1019,38 @@ export class OpenWorld3D {
     if (this.status === "playing") {
       if (this.sootTimer > 0) this.sootTimer = Math.max(0, this.sootTimer - dt);
       if (this.biteCooldown > 0) this.biteCooldown = Math.max(0, this.biteCooldown - dt);
+      if (this.gunCooldown > 0) this.gunCooldown = Math.max(0, this.gunCooldown - dt);
       if (this.rebTimer > 0) {
         this.rebTimer = Math.max(0, this.rebTimer - dt);
         this.rebRingMesh.visible = true;
         this.rebRingMesh.rotation.z += dt * 3.0;
       } else {
         this.rebRingMesh.visible = false;
+      }
+      if (this.superVestTimer > 0) {
+        this.superVestTimer = Math.max(0, this.superVestTimer - dt);
+        this.superVestMesh.visible = true;
+        this.superVestMesh.rotation.z -= dt * 4.0;
+      } else {
+        this.superVestMesh.visible = false;
+      }
+      if (this.megaDroneTimer > 0) {
+        this.megaDroneTimer = Math.max(0, this.megaDroneTimer - dt);
+        this.megaDroneMount.visible = true;
+        this.py = 2.6;
+        this.vy = 0;
+        if (this.megaDroneMount.userData.rotors) {
+          for (const r of this.megaDroneMount.userData.rotors) r.rotation.y += dt * 32;
+        }
+        if (this.holdingDefuse && this.gunCooldown <= 0) {
+          this.fireMegaDroneGun();
+        }
+        if (this.megaDroneTimer <= 0) {
+          this.megaDroneMount.visible = false;
+          this.cb.onEvent({ kind: "bark", text: "ТОПЛИВО БОЛЬШОГО ДРОНА КОНЧИЛОСЬ!" });
+        }
+      } else {
+        this.megaDroneMount.visible = false;
       }
 
       const turn = (this.pressed.has("KeyE") ? 0 : 0) +
@@ -875,16 +1072,16 @@ export class OpenWorld3D {
         wz /= mag;
         const speed = 5.4;
 
-        const nx = this.px + wx * speed * dt;
-        const nz = this.pz + wz * speed * dt;
-        if (!this.getTile(Math.round(nx), Math.round(this.pz)).prop) this.px = nx;
-        if (!this.getTile(Math.round(this.px), Math.round(nz)).prop) this.pz = nz;
+        const nx = this.px + wx * (this.megaDroneTimer > 0 ? 9.5 : speed) * dt;
+        const nz = this.pz + wz * (this.megaDroneTimer > 0 ? 9.5 : speed) * dt;
+        if (this.megaDroneTimer > 0 || !this.getTile(Math.round(nx), Math.round(this.pz)).prop) this.px = nx;
+        if (this.megaDroneTimer > 0 || !this.getTile(Math.round(this.px), Math.round(nz)).prop) this.pz = nz;
 
         this.patronYaw = Math.atan2(wx, wz);
         this.walkPhase += dt * 16.0;
       }
 
-      if (this.py > 0 || this.vy !== 0) {
+      if (this.megaDroneTimer <= 0 && (this.py > 0 || this.vy !== 0)) {
         this.py += this.vy * dt;
         this.vy -= 18.0 * dt;
         if (this.py <= 0) {
@@ -900,6 +1097,8 @@ export class OpenWorld3D {
       this._updateDrones(dt);
       this._updateGradBarrage(dt);
       this._updateSarmatAndTravis(dt);
+      this._updateBullets(dt);
+      this._updateTitansAndParty(dt);
 
       // Подсветка ближайшей мины (лепесток или ПТ-мина) и задержка разминирования
       const near = this._findNearestMine(2.5);
@@ -993,6 +1192,25 @@ export class OpenWorld3D {
       }
     }
 
+    // Расходники в инвентаре (активируются только по кнопке!)
+    for (const p of this.specialPickups) {
+      if (!p.active) continue;
+      p.mesh.rotation.y += 0.04;
+      if (Math.hypot(p.x - this.px, p.z - this.pz) < 0.95) {
+        p.active = false;
+        this.scene.remove(p.mesh);
+        this.inventory[p.kind] = (this.inventory[p.kind] || 0) + 1;
+        const labels = {
+          chapman: "ПАЧКА ШОКОЛАДНОГО ЧАПМАНА! [C] — ПОКУРИТЬ (+1 HP)",
+          superVest: "СУПЕР БРОНЕЖИЛЕТ! [X] — АКТИВИРОВАТЬ (30с)",
+          droneKey: "КЛЮЧ ОТ БОЛЬШОГО FPV! [Z] — ПОЛЕТАТЬ (30с)",
+          titans: "БИТВА ТИТАНОВ! [U] — ПРИЗВАТЬ ЗЕЛЕНСКОГО И ПУТИНА",
+          emoParty: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! [P] — ТУСА",
+        };
+        this.cb.onEvent({ kind: "bark", text: labels[p.kind] || "ПРЕДМЕТ ПОДОБРАН!" });
+      }
+    }
+
     // Неосторожный наезд прямо на ЛЕПЕСТОК (< 0.48 блока). На ПТ-мину Патрон слишком лёгкий!
     if (this.py < 0.35) {
       for (const m of this.mines) {
@@ -1027,13 +1245,31 @@ export class OpenWorld3D {
 
     const alive = [];
     for (const v of this.tckVans) {
-      v.turnTimer -= dt;
-      if (v.turnTimer <= 0) {
-        v.turnTimer = 3.0 + Math.random() * 3.5;
-        v.yaw += (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
+      if (this.partyEvent) {
+        // Во время тусовки под Династию ТЦК жёстко флексит и не атакует!
+        v.mesh.position.y = Math.abs(Math.sin(performance.now() * 0.014)) * 0.45;
+        v.mesh.rotation.y += dt * 4.0;
+        alive.push(v);
+        continue;
       }
-      v.x += Math.sin(v.yaw) * v.speed * dt;
-      v.z += Math.cos(v.yaw) * v.speed * dt;
+      v.mesh.position.y = 0;
+
+      if (v.targetUhilyant) {
+        const u = v.targetUhilyant;
+        const dx = u.x - v.x;
+        const dz = u.z - v.z;
+        v.yaw = Math.atan2(dx, dz);
+        v.x += Math.sin(v.yaw) * 8.5 * dt;
+        v.z += Math.cos(v.yaw) * 8.5 * dt;
+      } else {
+        v.turnTimer -= dt;
+        if (v.turnTimer <= 0) {
+          v.turnTimer = 3.0 + Math.random() * 3.5;
+          v.yaw += (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
+        }
+        v.x += Math.sin(v.yaw) * v.speed * dt;
+        v.z += Math.cos(v.yaw) * v.speed * dt;
+      }
       v.mesh.position.set(v.x, 0, v.z);
       v.mesh.rotation.y = v.yaw;
 
@@ -1113,6 +1349,14 @@ export class OpenWorld3D {
     for (const u of this.uhilyanty) {
       const dp = Math.hypot(u.x - this.px, u.z - this.pz);
 
+      if (this.partyEvent) {
+        // Все ухилянты флексят под Мэдкид Династия!
+        u.mesh.position.y = Math.abs(Math.sin(performance.now() * 0.015)) * 0.5;
+        u.mesh.rotation.y += dt * 6.0;
+        alive.push(u);
+        continue;
+      }
+
       if (u.downed) {
         // Лежит на земле и крутится после 5-го укуса!
         u.mesh.rotation.z += dt * 12.0;
@@ -1149,6 +1393,21 @@ export class OpenWorld3D {
           u.mesh.userData.legs[1].rotation.x = -sw;
         }
       }
+
+      // Ухилянт взрывается ТОЛЬКО на минах, которые Патрон подержал в зубах!
+      let hitMine = false;
+      for (const m of this.mines) {
+        if (!m.active || !m.placedByPatron) continue;
+        if (Math.hypot(u.x - m.x, u.z - m.z) < 0.65) {
+          hitMine = true;
+          this.score += 400;
+          this.uhilyantyScore++;
+          this.scene.remove(u.mesh);
+          this._explodeMine(m, "explosion", "УХИЛЯНТ ПОДОРВАЛСЯ НА ТВОЕЙ МИНЕ! +400");
+          break;
+        }
+      }
+      if (hitMine) continue;
 
       // Сдача ухилянта ТЦКшникам!
       let caught = false;
@@ -1193,6 +1452,23 @@ export class OpenWorld3D {
 
     const alive = [];
     for (const d of this.drones) {
+      if (this.partyEvent) {
+        // Во время тусовки дроны просто висят и флексят!
+        d.mesh.rotation.y += dt * 8;
+        d.mesh.position.y = 1.6 + Math.sin(performance.now() * 0.015) * 0.35;
+        alive.push(d);
+        continue;
+      }
+
+      // Супер-бронежилет: прыгай на FPV-дрон и взрывай его без последствий!
+      if (this.superVestTimer > 0 && Math.hypot(this.px - d.x, this.pz - d.z) < 1.25 && this.py > 0.12) {
+        this._spawnExplosionCubes(d.x, d.z, 22);
+        this.scene.remove(d.mesh);
+        this.score += 250;
+        this.cb.onEvent({ kind: "drone_blast", text: "СУПЕР-БРОНИК СНЁС FPV! +250", boomPos: { x: d.x, y: d.y, z: d.z } });
+        continue;
+      }
+
       // РЭБ глушит все FPV-дроны!
       if (this.rebTimer > 0 && Math.hypot(this.px - d.x, this.pz - d.z) < 18.0) {
         this._spawnExplosionCubes(d.x, d.z, 14);
@@ -1560,6 +1836,280 @@ export class OpenWorld3D {
     }
   }
 
+  _spawnTckForUhilyant(u) {
+    const sx = u.x + (Math.random() < 0.5 ? 16 : -16);
+    const sz = u.z + (Math.random() - 0.5) * 10;
+    const mesh = this._buildTckVanMesh();
+    mesh.position.set(sx, 0, sz);
+    this.scene.add(mesh);
+    this.tckVans.push({
+      x: sx,
+      z: sz,
+      yaw: 0,
+      speed: 8.5,
+      turnTimer: 10.0,
+      targetUhilyant: u,
+      mesh,
+    });
+  }
+
+  useChapman() {
+    if (this.status !== "playing" || !this.inventory.chapman) return;
+    this.inventory.chapman--;
+    if (this.hp < this.maxHp) this.hp++;
+    this._spawnSmokePuffs(this.px, this.py + 0.7, this.pz);
+    this.cb.onEvent({ kind: "heal", text: "ПОКУРИЛ ШОКОЛАДНЫЙ ЧАПМАН! +1 HP" });
+  }
+
+  _spawnSmokePuffs(wx, wy, wz) {
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        this.geometries.particle,
+        new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: 0.75 })
+      );
+      m.position.set(wx, wy, wz);
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: 1.5 + Math.random() * 1.5,
+        vz: (Math.random() - 0.5) * 1.4,
+        ttl: 0.8 + Math.random() * 0.4,
+      });
+    }
+  }
+
+  useSuperVest() {
+    if (this.status !== "playing" || !this.inventory.superVest) return;
+    this.inventory.superVest--;
+    this.superVestTimer = 30.0;
+    this.cb.onEvent({ kind: "heal", text: "СУПЕР БРОНЕЖИЛЕТ (30с): ПРЫГАЙ НА FPV!" });
+  }
+
+  useMegaDrone() {
+    if (this.status !== "playing" || !this.inventory.droneKey) return;
+    this.inventory.droneKey--;
+    this.megaDroneTimer = 30.0;
+    this.cb.onEvent({ kind: "bark", text: "БОЛЬШОЙ FPV С ПУЛЕМЁТАМИ (30с)! ЛКМ/E — ОГОНЬ!" });
+  }
+
+  fireMegaDroneGun() {
+    this.gunCooldown = 0.14;
+    const fx = -Math.sin(this.camYaw);
+    const fz = -Math.cos(this.camYaw);
+    for (const side of [-0.6, 0.6]) {
+      const bx = this.px + Math.cos(this.camYaw) * side + fx * 0.8;
+      const bz = this.pz - Math.sin(this.camYaw) * side + fz * 0.8;
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 0.65),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      m.position.set(bx, this.py + 0.1, bz);
+      m.rotation.y = this.camYaw;
+      this.scene.add(m);
+      this.bullets.push({
+        x: bx,
+        y: this.py + 0.1,
+        z: bz,
+        vx: fx * 26.0,
+        vy: -2.2,
+        vz: fz * 26.0,
+        ttl: 1.4,
+        mesh: m,
+      });
+    }
+    this.cb.onEvent({ kind: "gun", text: "" });
+  }
+
+  _updateBullets(dt) {
+    const alive = [];
+    for (const b of this.bullets) {
+      b.ttl -= dt;
+      if (b.ttl <= 0 || b.y < 0) {
+        this.scene.remove(b.mesh);
+        continue;
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      b.mesh.position.set(b.x, b.y, b.z);
+
+      let hit = false;
+      for (let i = 0; i < this.uhilyanty.length; i++) {
+        const u = this.uhilyanty[i];
+        if (Math.hypot(b.x - u.x, b.z - u.z) < 0.85) {
+          hit = true;
+          this.score += 200;
+          this.uhilyantyScore++;
+          this._spawnExplosionCubes(u.x, u.z, 12);
+          this.scene.remove(u.mesh);
+          this.uhilyanty.splice(i, 1);
+          this.cb.onEvent({ kind: "explosion", text: "УХИЛЯНТ СБИТ С ДРОНА! +200", boomPos: { x: u.x, y: 0.6, z: u.z } });
+          break;
+        }
+      }
+      if (!hit) {
+        for (let i = 0; i < this.drones.length; i++) {
+          const d = this.drones[i];
+          if (Math.hypot(b.x - d.x, b.z - d.z) < 1.0) {
+            hit = true;
+            this.score += 250;
+            this._spawnExplosionCubes(d.x, d.z, 16);
+            this.scene.remove(d.mesh);
+            this.drones.splice(i, 1);
+            this.cb.onEvent({ kind: "drone_blast", text: "FPV СБИТ ПУЛЕМЁТОМ! +250", boomPos: { x: d.x, y: d.y, z: d.z } });
+            break;
+          }
+        }
+      }
+      if (hit) {
+        this.scene.remove(b.mesh);
+        continue;
+      }
+      alive.push(b);
+    }
+    this.bullets = alive;
+  }
+
+  useTitansBattle() {
+    if (this.status !== "playing" || !this.inventory.titans || this.titansEvent) return;
+    this.inventory.titans--;
+    const cx = this.px - Math.sin(this.camYaw) * 12.0;
+    const cz = this.pz - Math.cos(this.camYaw) * 12.0;
+
+    const putin = this._buildTitanMesh(true);
+    putin.position.set(cx - 5.5, 0, cz);
+    putin.rotation.y = Math.PI / 2;
+    this.scene.add(putin);
+
+    const zelensky = this._buildTitanMesh(false);
+    zelensky.position.set(cx + 5.5, 0, cz);
+    zelensky.rotation.y = -Math.PI / 2;
+    this.scene.add(zelensky);
+
+    this.titansEvent = {
+      cx,
+      cz,
+      timer: 0,
+      beamCooldown: 0.4,
+      putin,
+      zelensky,
+      finished: false,
+    };
+    this.cb.onEvent({ kind: "combo", text: "БИТВА ТИТАНОВ (60с): ПУТИН vs ЗЕЛЕНСКИЙ!" });
+  }
+
+  useEmoParty() {
+    if (this.status !== "playing" || !this.inventory.emoParty) return;
+    this.inventory.emoParty--;
+    if (this.partyEvent) {
+      this.scene.remove(this.partyEvent.gf);
+      this.scene.remove(this.partyEvent.boombox);
+    }
+    const gf = this._buildEmoPatronMesh();
+    gf.position.set(this.px + 1.2, 0, this.pz + 0.6);
+    this.scene.add(gf);
+
+    const boombox = this._buildBoomboxMesh();
+    boombox.position.set(this.px + 0.6, 0, this.pz + 1.3);
+    this.scene.add(boombox);
+
+    this.partyEvent = { timer: 25.0, gf, boombox };
+    this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ВСЕ ФЛЕКСЯТ!" });
+  }
+
+  _updateTitansAndParty(dt) {
+    // Эффекты лазеров и молний
+    const effAlive = [];
+    for (const e of this.titanEffects) {
+      e.ttl -= dt;
+      if (e.ttl <= 0) {
+        this.scene.remove(e.mesh);
+        continue;
+      }
+      effAlive.push(e);
+    }
+    this.titanEffects = effAlive;
+
+    if (this.titansEvent) {
+      const te = this.titansEvent;
+      te.timer += dt;
+
+      if (!te.finished) {
+        // 60 секунд битвы
+        te.putin.position.y = Math.abs(Math.sin(te.timer * 4)) * 0.4;
+        te.zelensky.position.y = Math.abs(Math.cos(te.timer * 4)) * 0.4;
+        te.beamCooldown -= dt;
+        if (te.beamCooldown <= 0) {
+          te.beamCooldown = 0.55;
+          // Красные лазеры из глаз Путина
+          const laser = new THREE.Mesh(
+            new THREE.BoxGeometry(10.5, 0.22, 0.22),
+            new THREE.MeshBasicMaterial({ color: 0xef4444 })
+          );
+          laser.position.set(te.cx, 8.6 + (Math.random() - 0.5) * 0.6, te.cz);
+          this.scene.add(laser);
+          this.titanEffects.push({ mesh: laser, ttl: 0.22 });
+
+          // Голубые молнии Зевса от Зеленского
+          const bolt = new THREE.Mesh(
+            new THREE.BoxGeometry(10.5, 0.26, 0.26),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+          );
+          bolt.position.set(te.cx, 6.4 + (Math.random() - 0.5) * 1.4, te.cz + (Math.random() - 0.5) * 0.8);
+          bolt.rotation.z = (Math.random() - 0.5) * 0.3;
+          this.scene.add(bolt);
+          this.titanEffects.push({ mesh: bolt, ttl: 0.22 });
+        }
+
+        if (te.timer >= 60.0) {
+          te.finished = true;
+          this._spawnExplosionCubes(te.cx + 5.5, te.cz, 45);
+          this.scene.remove(te.zelensky);
+          te.zelensky = null;
+          this.score += 1000;
+          this.cb.onEvent({
+            kind: "combo",
+            text: "ПУТИН ПОБЕДИЛ! ФОРТНАЙТ ЭМОЦИЯ! +1000",
+            boomPos: { x: te.cx + 5.5, y: 3.0, z: te.cz },
+          });
+        }
+      } else {
+        // Путин танцует эмоцию из Fortnite (6 секунд)
+        const ft = te.timer - 60.0;
+        te.putin.position.y = Math.abs(Math.sin(ft * 9.0)) * 1.1;
+        te.putin.rotation.y += dt * 5.0;
+        if (te.putin.userData.armL) {
+          te.putin.userData.armL.rotation.x = Math.sin(ft * 12) * 1.1 - 0.8;
+          te.putin.userData.armR.rotation.x = -Math.sin(ft * 12) * 1.1 - 0.8;
+        }
+        if (ft >= 6.5) {
+          this.scene.remove(te.putin);
+          this.titansEvent = null;
+        }
+      }
+    }
+
+    if (this.partyEvent) {
+      const pe = this.partyEvent;
+      pe.timer -= dt;
+      // Грязнулька рядом с Патроном и танцует под колонку!
+      pe.gf.position.set(
+        this.px + Math.cos(performance.now() * 0.004) * 1.3,
+        Math.abs(Math.sin(performance.now() * 0.016)) * 0.45,
+        this.pz + Math.sin(performance.now() * 0.004) * 1.3
+      );
+      pe.gf.rotation.y += dt * 4.5;
+      pe.boombox.scale.setScalar(1.0 + Math.abs(Math.sin(performance.now() * 0.02)) * 0.18);
+      if (pe.timer <= 0) {
+        this.scene.remove(pe.gf);
+        this.scene.remove(pe.boombox);
+        this.partyEvent = null;
+        this.cb.onEvent({ kind: "party_end", text: "ТУСА ЗАКОНЧИЛАСЬ!" });
+      }
+    }
+  }
+
   projectToScreen(wx, wy, wz) {
     const v = new THREE.Vector3(wx, wy, wz);
     v.project(this.camera);
@@ -1583,7 +2133,12 @@ export class OpenWorld3D {
       defuseProgress: this.defuseProgress,
       hasSarmatRemote: this.hasSarmatRemote,
       rebTimer: this.rebTimer,
+      superVestTimer: this.superVestTimer,
+      megaDroneTimer: this.megaDroneTimer,
+      partyTimer: this.partyEvent ? this.partyEvent.timer : 0,
+      titansTimer: this.titansEvent && !this.titansEvent.finished ? Math.max(0, 60 - this.titansEvent.timer) : 0,
       sarmatDelay: this.sarmatStrike ? this.sarmatStrike.delay : 0,
+      inventory: this.inventory,
       cameraMode: this.cameraMode,
     });
   }

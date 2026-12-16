@@ -18,6 +18,10 @@ export class SoundManager {
     this.concertAudio.loop = false;
     this.concertAudio.volume = this.volConcert;
 
+    this.partyAudio = new Audio("assets/sfx/dynasty.mp3");
+    this.partyAudio.loop = false;
+    this.partyAudio.volume = this.volConcert;
+
     this.sfxTemplates = {
       bark: "assets/sfx/bark.mp3",
       lose: "assets/sfx/lose_bark.mp3",
@@ -49,6 +53,7 @@ export class SoundManager {
     this.battleAudio.volume = this.muted ? 0 : this.volBattle;
     this.droneAudio.volume = this.muted ? 0 : this.volDrone;
     this.concertAudio.volume = this.muted ? 0 : this.volConcert;
+    this.partyAudio.volume = this.muted ? 0 : this.volConcert;
   }
 
   toggleMute() {
@@ -57,14 +62,28 @@ export class SoundManager {
       this.battleAudio.pause();
       this.droneAudio.pause();
       this.concertAudio.pause();
+      this.partyAudio.pause();
       this.dronePlaying = false;
     } else {
       this.battleAudio.volume = this.volBattle;
       this.droneAudio.volume = this.volDrone;
       this.concertAudio.volume = this.volConcert;
+      this.partyAudio.volume = this.volConcert;
       this.battleAudio.play().catch(() => {});
     }
     return this.muted;
+  }
+
+  playPartyTrack() {
+    if (this.muted) return;
+    this.partyAudio.currentTime = 0;
+    this.partyAudio.volume = this.volConcert;
+    this.partyAudio.play().catch(() => {});
+  }
+
+  stopPartyTrack() {
+    this.partyAudio.pause();
+    this.partyAudio.currentTime = 0;
   }
 
   playSarmatTrack() {
@@ -122,8 +141,35 @@ export class SoundManager {
       this.playSarmatTrack();
     } else if (kind === "sarmat_end") {
       this.stopSarmatTrack();
+    } else if (kind === "party_start") {
+      this.playPartyTrack();
+    } else if (kind === "party_end") {
+      this.stopPartyTrack();
     } else if (kind === "sarmat") {
       this.playOneShot("combo_explosion");
+    } else if (kind === "gun") {
+      this.playGunShot();
     }
+  }
+
+  playGunShot() {
+    if (this.muted) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!this._ctx) this._ctx = new Ctx();
+      const ctx = this._ctx;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, t);
+      osc.frequency.exponentialRampToValueAtTime(55, t + 0.08);
+      gain.gain.setValueAtTime(0.25 * this.volSfx, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.09);
+    } catch {}
   }
 }

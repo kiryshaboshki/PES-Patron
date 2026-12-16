@@ -30,6 +30,12 @@ const hudStats = document.getElementById("hud-stats");
 const hudSarmat = document.getElementById("hud-sarmat");
 const hudCam = document.getElementById("hud-cam");
 const hudMute = document.getElementById("hud-mute");
+const invBar = document.getElementById("inv-bar");
+const invChapman = document.getElementById("inv-chapman");
+const invVest = document.getElementById("inv-vest");
+const invDrone = document.getElementById("inv-drone");
+const invTitans = document.getElementById("inv-titans");
+const invParty = document.getElementById("inv-party");
 const actionPrompt = document.getElementById("action-prompt");
 const crosshair = document.getElementById("crosshair");
 const floatLayer = document.getElementById("float-layer");
@@ -61,15 +67,31 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
     const pct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
     hpBarFill.style.width = `${pct}%`;
     hpBarFill.style.background =
-      state.hp === 3 ? "linear-gradient(90deg, #16a34a, #84cc16)" :
-      state.hp === 2 ? "linear-gradient(90deg, #ca8a04, #facc15)" :
+      state.hp >= 4 ? "linear-gradient(90deg, #16a34a, #84cc16)" :
+      state.hp >= 2 ? "linear-gradient(90deg, #ca8a04, #facc15)" :
       "linear-gradient(90deg, #991b1b, #ef4444)";
     hpBarText.textContent = `HP: ${state.hp} / ${state.maxHp}`;
     let extra = "";
-    if (state.rebTimer > 0) extra += ` | 🛡️РЭБ: ${Math.ceil(state.rebTimer)}с`;
-    if (state.sarmatDelay > 0) extra += ` | 🚀Сармат: ${Math.ceil(state.sarmatDelay)}с`;
-    hudStats.textContent = `Разминировано: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}${extra}`;
+    if (state.rebTimer > 0) extra += ` | 🛡️РЭБ:${Math.ceil(state.rebTimer)}с`;
+    if (state.superVestTimer > 0) extra += ` | 🦺Броня:${Math.ceil(state.superVestTimer)}с`;
+    if (state.megaDroneTimer > 0) extra += ` | 🛸Дрон:${Math.ceil(state.megaDroneTimer)}с`;
+    if (state.titansTimer > 0) extra += ` | ⚡Титаны:${Math.ceil(state.titansTimer)}с`;
+    if (state.partyTimer > 0) extra += ` | 🎵Туса:${Math.ceil(state.partyTimer)}с`;
+    if (state.sarmatDelay > 0) extra += ` | 🚀Сармат:${Math.ceil(state.sarmatDelay)}с`;
+    hudStats.textContent = `Мины: ${state.mines} | ТЦК: ${state.tck} | Очки: ${state.score}${extra}`;
     hudSarmat.style.display = state.hasSarmatRemote ? "inline-block" : "none";
+
+    const inv = state.inventory || {};
+    const setBtn = (btn, label, count) => {
+      btn.textContent = `${label}: ${count || 0}`;
+      btn.disabled = !(count > 0);
+      btn.classList.toggle("ready", count > 0);
+    };
+    setBtn(invChapman, "[C] Чапман", inv.chapman);
+    setBtn(invVest, "[X] Супер-броник", inv.superVest);
+    setBtn(invDrone, "[Z] Ключ FPV", inv.droneKey);
+    setBtn(invTitans, "[U] Титаны", inv.titans);
+    setBtn(invParty, "[P] Грязнулька", inv.emoParty);
 
     if (state.defuseProgress > 0 && state.nearMine) {
       defuseWrap.style.display = "block";
@@ -123,8 +145,10 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
 function startGame() {
   audio.unlockAndStartBattle();
   audio.stopSarmatTrack();
+  audio.stopPartyTrack();
   menuScreen.style.display = "none";
   hud.style.display = "flex";
+  invBar.style.display = "flex";
   hintBar.style.display = "block";
   document.getElementById("modal-gameover").style.display = "none";
   world.resetWorld();
@@ -136,10 +160,12 @@ function showMenu() {
   world.running = false;
   audio.setDroneLoop(false);
   audio.stopSarmatTrack();
+  audio.stopPartyTrack();
   crosshair.style.display = "none";
   actionPrompt.style.display = "none";
   if (document.pointerLockElement) document.exitPointerLock();
   hud.style.display = "none";
+  invBar.style.display = "none";
   hintBar.style.display = "none";
   document.getElementById("modal-gameover").style.display = "none";
   menuScreen.style.display = "flex";
@@ -189,6 +215,11 @@ document.getElementById("btn-scores").onclick = openScores;
 document.getElementById("btn-fullscreen").onclick = toggleFullscreen;
 
 hudSarmat.onclick = () => world.launchSarmatFromRemote();
+invChapman.onclick = () => world.useChapman();
+invVest.onclick = () => world.useSuperVest();
+invDrone.onclick = () => world.useMegaDrone();
+invTitans.onclick = () => world.useTitansBattle();
+invParty.onclick = () => world.useEmoParty();
 hudCam.onclick = () => world.toggleCameraMode();
 hudMute.onclick = toggleMute;
 document.getElementById("hud-tut").onclick = () => (document.getElementById("modal-tutorial").style.display = "flex");
