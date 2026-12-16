@@ -531,6 +531,7 @@ export class OpenWorld3D {
     if (this.titansEvent) {
       this.scene.remove(this.titansEvent.putin);
       if (this.titansEvent.zelensky) this.scene.remove(this.titansEvent.zelensky);
+      if (this.titansEvent.redButtonSeq?.btnMesh) this.scene.remove(this.titansEvent.redButtonSeq.btnMesh);
     }
     if (this.partyEvent) {
       this.scene.remove(this.partyEvent.gf);
@@ -1722,24 +1723,24 @@ export class OpenWorld3D {
     );
     nose.position.y = -4.0;
     missile.add(body, nose);
-    missile.position.set(tx, delaySec * 2.0, tz);
+    missile.position.set(tx, delaySec * 12.0, tz);
     this.scene.add(missile);
 
-    this.sarmatStrike = { x: tx, z: tz, delay: delaySec, killZelensky, ring, missile };
+    this.sarmatStrike = { x: tx, z: tz, delay: delaySec, totalDelay: delaySec, killZelensky, ring, missile };
     this.cb.onEvent({
       kind: startDrop58 ? "sarmat_drop58" : "sarmat_launch",
       text: startDrop58
-        ? "ПУТИН НАЖАЛ КРАСНУЮ КНОПКУ!! МОМЕНТАЛЬНЫЙ САРМАТ!"
+        ? "ПУТИН НАЖАЛ КРАСНУЮ КНОПКУ!! САРМАТ ЛЕТИТ 5 СЕКУНД!"
         : "ЗАПУСК САРМАТА! ПРИЛЁТ ЧЕРЕЗ 55с!",
     });
   }
 
   _updateSarmatAndTravis(dt) {
-    // Сармат запускается только по кнопке пульта [T]!
+    // Сармат запускается только по кнопке пульта [T] (или Красной кнопкой)!
     if (this.sarmatStrike) {
       const s = this.sarmatStrike;
       s.delay -= dt;
-      s.missile.position.y = Math.max(2.0, s.delay * 2.0);
+      s.missile.position.y = Math.max(2.0, s.delay * (s.totalDelay <= 6 ? 12.0 : 2.0));
       s.ring.rotation.z += dt * 1.5;
       if (s.delay <= 0) {
         this.scene.remove(s.ring);
@@ -1775,6 +1776,7 @@ export class OpenWorld3D {
         if (s.killZelensky && this.titansEvent) {
           if (this.titansEvent.zelensky) this.scene.remove(this.titansEvent.zelensky);
           if (this.titansEvent.putin) this.scene.remove(this.titansEvent.putin);
+          if (this.titansEvent.redButtonSeq?.btnMesh) this.scene.remove(this.titansEvent.redButtonSeq.btnMesh);
           this.titansEvent = null;
           this.score += 1500;
         }
@@ -2037,15 +2039,34 @@ export class OpenWorld3D {
     this.partyEvent = { timer: 120.0, gf, boombox, extracting: false, tckBus: null };
     this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 2 МИНУТЫ!" });
 
-    // Секрет: если во время Битвы Титанов включить тусу — побеждает Зеленский, но Путин жмёт Красную Кнопку!
+    // Секрет: если во время Битвы Титанов включить тусу — побеждает Зеленский, но Путин лёжа нажимает Красную Кнопку!
     if (this.titansEvent && !this.titansEvent.finished) {
       const te = this.titansEvent;
       te.finished = true;
-      this.scene.remove(te.putin);
-      te.putin = null;
-      this._spawnExplosionCubes(te.cx - 5.5, te.cz, 30);
-      this.cb.onEvent({ kind: "titan_end", text: "ЗЕЛЕНСКИЙ ПОБЕДИЛ... НО ПУТИН УСПЕЛ НАЖАТЬ КРАСНУЮ КНОПКУ!" });
-      this._triggerSarmatStrike(te.cx + 5.5, te.cz, 1.3, true, true);
+      // Путин падает на спину/бок, рядом появляется Красная Кнопка
+      te.putin.rotation.x = -Math.PI / 2;
+      te.putin.position.y = 0.7;
+
+      const btnGroup = new THREE.Group();
+      const ped = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.7, 1.1),
+        new THREE.MeshLambertMaterial({ color: 0x374151 })
+      );
+      ped.position.y = 0.35;
+      const redBtn = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.25, 0.65),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      redBtn.position.y = 0.8;
+      btnGroup.add(ped, redBtn);
+      btnGroup.position.set(te.cx - 3.2, 0, te.cz + 1.4);
+      this.scene.add(btnGroup);
+
+      te.redButtonSeq = { phase: "reaching", timer: 0, btnMesh: btnGroup };
+      this.cb.onEvent({
+        kind: "titan_end",
+        text: "ЗЕЛЕНСКИЙ ПОБЕДИЛ... НО ПУТИН ЛЁЖА ТЯНЕТСЯ К КРАСНОЙ КНОПКЕ!",
+      });
     }
   }
 
@@ -2118,6 +2139,32 @@ export class OpenWorld3D {
             text: "ПУТИН ПОБЕДИЛ! ФОРТНАЙТ ЭМОЦИЯ! +1000",
             boomPos: { x: te.cx + 5.5, y: 3.0, z: te.cz },
           });
+        }
+      } else if (te.redButtonSeq) {
+        const rb = te.redButtonSeq;
+        rb.timer += dt;
+        if (rb.phase === "reaching") {
+          // Путин лёжа тянется рукой и жмёт Красную Кнопку (2.4 сек)
+          if (te.putin && te.putin.userData.armR) {
+            te.putin.userData.armR.rotation.x = -1.2 - Math.sin(rb.timer * 4.0) * 0.4;
+          }
+          if (te.zelensky) {
+            te.zelensky.position.y = Math.abs(Math.sin(rb.timer * 5.0)) * 0.5;
+          }
+          if (rb.timer >= 2.4) {
+            rb.phase = "sarmat_incoming";
+            rb.timer = 0;
+            this._triggerSarmatStrike(te.cx + 5.5, te.cz, 5.0, true, true);
+          }
+        } else if (rb.phase === "sarmat_incoming" && te.zelensky) {
+          // 5 секунд Сармат летит: Зеленский смотрит наверх, прыгает и пытается убежать, но не успевает!
+          te.zelensky.rotation.x = -0.35; // задирает голову вверх
+          te.zelensky.position.y = Math.abs(Math.sin(rb.timer * 10.0)) * 1.4;
+          te.zelensky.position.x += 1.9 * dt; // бежит слишком медленно для радиуса 18 блоков!
+          if (te.zelensky.userData.armL) {
+            te.zelensky.userData.armL.rotation.x = -2.4 + Math.sin(rb.timer * 12) * 0.4;
+            te.zelensky.userData.armR.rotation.x = -2.4 - Math.sin(rb.timer * 12) * 0.4;
+          }
         }
       } else if (te.putin) {
         // Путин танцует эмоцию из Fortnite (6 секунд)
