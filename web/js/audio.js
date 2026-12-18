@@ -92,7 +92,7 @@ export class SoundManager {
 
   playTitanTrack() {
     if (this.muted) return;
-    this.titanAudio.currentTime = 0;
+    this.titanAudio.currentTime = 30;
     this.titanAudio.volume = this.volConcert;
     this.titanAudio.play().catch(() => {});
   }
@@ -166,9 +166,9 @@ export class SoundManager {
     } else if (kind === "chain_explosion" || kind === "combo" || kind === "grad") {
       this.playOneShot("combo_explosion");
     } else if (kind === "sarmat_launch") {
-      this.playSarmatTrack(0);
+      this.playSarmatTrack(42);
     } else if (kind === "sarmat_drop58") {
-      this.playSarmatTrack(58);
+      this.playSarmatTrack(52);
     } else if (kind === "sarmat_end") {
       this.stopSarmatTrack();
     } else if (kind === "titan_start") {
