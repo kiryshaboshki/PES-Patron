@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Patron3D</AssemblyName>
+    <ApplicationIcon>patron.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

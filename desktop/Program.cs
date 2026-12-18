@@ -24,6 +24,7 @@ sealed class MainForm : Form
     public MainForm()
     {
         Text = "Пёс Патрон 3D: Выживалка";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(20, 26, 22);
         ClientSize = new Size(1120, 740);
         MinimumSize = new Size(760, 560);
