@@ -32,8 +32,15 @@ export class SoundManager {
       explosion: "assets/sfx/explosion.mp3",
       fpv_explosion: "assets/sfx/fpv_explosion.mp3",
       combo_explosion: "assets/sfx/combo_explosion.mp3",
+      uhilyant_pantera: "assets/sfx/uhilyant_pantera.mp3",
+      uhilyant_koch: "assets/sfx/uhilyant_koch.mp3",
+      uhilyant_golda: "assets/sfx/uhilyant_golda.mp3",
+      tck_drive: "assets/sfx/tck_drive.mp3",
+      putin_win: "assets/sfx/putin_win.mp3",
     };
 
+    this.uhilyantVoiceAudio = null;
+    this.tckDriveAudio = null;
     this.dronePlaying = false;
     this.battleStarted = false;
   }
@@ -69,6 +76,8 @@ export class SoundManager {
       this.concertAudio.pause();
       this.partyAudio.pause();
       this.titanAudio.pause();
+      if (this.uhilyantVoiceAudio) this.uhilyantVoiceAudio.pause();
+      if (this.tckDriveAudio) this.tckDriveAudio.pause();
       this.dronePlaying = false;
     } else {
       this.battleAudio.volume = this.volBattle;
@@ -172,9 +181,45 @@ export class SoundManager {
       this.stopPartyTrack();
     } else if (kind === "sarmat") {
       this.playOneShot("combo_explosion");
+    } else if (kind === "uhilyant_phrase") {
+      this.playUhilyantPhrase();
+    } else if (kind === "tck_drive") {
+      this.playTckDrive();
+    } else if (kind === "putin_win") {
+      this.playPutinWin();
     } else if (kind === "gun") {
       this.playGunShot();
     }
+  }
+
+  playUhilyantPhrase() {
+    if (this.muted) return;
+    const keys = ["uhilyant_pantera", "uhilyant_koch", "uhilyant_golda"];
+    const key = keys[Math.floor(Math.random() * keys.length)];
+    if (this.uhilyantVoiceAudio) {
+      this.uhilyantVoiceAudio.pause();
+      this.uhilyantVoiceAudio.currentTime = 0;
+    }
+    const a = new Audio(this.sfxTemplates[key]);
+    a.volume = this.volSfx;
+    this.uhilyantVoiceAudio = a;
+    a.play().catch(() => {});
+  }
+
+  playTckDrive() {
+    if (this.muted) return;
+    if (this.tckDriveAudio && !this.tckDriveAudio.paused) return;
+    const a = new Audio(this.sfxTemplates.tck_drive);
+    a.volume = this.volSfx;
+    this.tckDriveAudio = a;
+    a.play().catch(() => {});
+  }
+
+  playPutinWin() {
+    if (this.muted) return;
+    const a = new Audio(this.sfxTemplates.putin_win);
+    a.volume = this.volConcert;
+    a.play().catch(() => {});
   }
 
   playGunShot() {

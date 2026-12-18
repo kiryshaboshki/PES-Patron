@@ -599,6 +599,8 @@ export class OpenWorld3D {
     this.gradTimer = 18.0;
     this.sarmatAutoTimer = 50.0;
     this.biteCooldown = 0;
+    this.uhilyantPhraseCooldown = 0;
+    this.tckPhraseCooldown = 0;
     this.holdingDefuse = false;
     this.defuseProgress = 0;
     this.defuseTarget = null;
@@ -914,6 +916,13 @@ export class OpenWorld3D {
     return best;
   }
 
+  _tryUhilyantPhrase(text = "") {
+    if (this.uhilyantPhraseCooldown > 0) return false;
+    this.uhilyantPhraseCooldown = 3.0 + Math.random() * 2.0;
+    this.cb.onEvent({ kind: "uhilyant_phrase", text });
+    return true;
+  }
+
   _tryBiteUhilyant() {
     if (this.status !== "playing" || this.biteCooldown > 0) return false;
     const u = this._findNearestUhilyant(2.5);
@@ -933,7 +942,8 @@ export class OpenWorld3D {
       this.uhilyantyScore++;
       const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
       const phrase = memes[Math.floor(Math.random() * memes.length)];
-      this.cb.onEvent({ kind: "scream", text: `${phrase} — ТЦК УЖЕ ЕДУТ! +300` });
+      this.cb.onEvent({ kind: "bark", text: `${phrase} — ТЦК УЖЕ ЕДУТ! +300` });
+      this._tryUhilyantPhrase();
       // За ухилянтом после 5-го укуса специально выезжает ТЦК!
       this._spawnTckForUhilyant(u);
     } else if (u.bites >= 3) {
@@ -942,12 +952,14 @@ export class OpenWorld3D {
       this.uhilyantyScore++;
       const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
       const phrase = memes[Math.floor(Math.random() * memes.length)];
-      this.cb.onEvent({ kind: "scream", text: `${phrase} (${u.bites}/5) +120` });
+      this.cb.onEvent({ kind: "bark", text: `${phrase} (${u.bites}/5) +120` });
+      this._tryUhilyantPhrase();
     } else {
       u.panicTimer = 2.0;
       this.score += 80;
       this.uhilyantyScore++;
       this.cb.onEvent({ kind: "bark", text: `КУСЬ УХИЛЯНТА (${u.bites}/5)! +80` });
+      this._tryUhilyantPhrase();
     }
     return true;
   }
@@ -1249,6 +1261,9 @@ export class OpenWorld3D {
   }
 
   _updateTckVans(dt) {
+    if (this.tckPhraseCooldown > 0) {
+      this.tckPhraseCooldown = Math.max(0, this.tckPhraseCooldown - dt);
+    }
     this.tckSpawnTimer -= dt;
     if (this.tckSpawnTimer <= 0) {
       this.tckSpawnTimer = 7.0;
@@ -1310,6 +1325,12 @@ export class OpenWorld3D {
       }
       if (blown) continue;
 
+      // Проезжает рядом с Патроном (~3+ блока)
+      if (this.tckPhraseCooldown <= 0 && Math.hypot(this.px - v.x, this.pz - v.z) <= 3.5) {
+        this.tckPhraseCooldown = 4.5;
+        this.cb.onEvent({ kind: "tck_drive", text: "" });
+      }
+
       // Сбила Патрона
       if (Math.hypot(this.px - v.x, this.pz - v.z) < 1.15 && this.py < 0.8) {
         this.hp -= 1;
@@ -1354,6 +1375,9 @@ export class OpenWorld3D {
   }
 
   _updateUhilyanty(dt) {
+    if (this.uhilyantPhraseCooldown > 0) {
+      this.uhilyantPhraseCooldown = Math.max(0, this.uhilyantPhraseCooldown - dt);
+    }
     this.uhilyantSpawnTimer -= dt;
     if (this.uhilyantSpawnTimer <= 0) {
       this.uhilyantSpawnTimer = 5.0;
@@ -1376,6 +1400,9 @@ export class OpenWorld3D {
         // Лежит на земле и крутится после 5-го укуса!
         u.mesh.rotation.z += dt * 12.0;
       } else {
+        if (dp < 3.5) {
+          this._tryUhilyantPhrase();
+        }
         if (u.panicTimer > 0) u.panicTimer = Math.max(0, u.panicTimer - dt);
 
         let spd = 1.6;
@@ -2145,15 +2172,17 @@ export class OpenWorld3D {
 
         if (te.timer >= 60.0) {
           te.finished = true;
+          te.sparkleTimer = 0;
           this._spawnExplosionCubes(te.cx + 5.5, te.cz, 45);
           this.scene.remove(te.zelensky);
           te.zelensky = null;
           this.score += 1000;
           this.cb.onEvent({
             kind: "titan_end",
-            text: "ПУТИН ПОБЕДИЛ! ФОРТНАЙТ ЭМОЦИЯ! +1000",
+            text: "ПУТИН ПОБЕДИЛ! I'M STRONGER, I'M SMARTER, I'M BETTER! +1000",
             boomPos: { x: te.cx + 5.5, y: 3.0, z: te.cz },
           });
+          this.cb.onEvent({ kind: "putin_win", text: "" });
         }
       } else if (te.redButtonSeq) {
         const rb = te.redButtonSeq;
@@ -2212,13 +2241,38 @@ export class OpenWorld3D {
           }
         }
       } else if (te.putin) {
-        // Путин танцует эмоцию из Fortnite (6 секунд)
+        // Путин радостно празднует победу под "I'm stronger, I'm smarter, I'm better!" (6.5 секунд)
         const ft = te.timer - 60.0;
-        te.putin.position.y = Math.abs(Math.sin(ft * 9.0)) * 1.1;
-        te.putin.rotation.y += dt * 5.0;
+        te.putin.position.y = Math.abs(Math.sin(ft * 10.0)) * 1.45;
+        te.putin.rotation.y += dt * 5.8;
+        te.putin.rotation.z = Math.sin(ft * 7.5) * 0.18;
         if (te.putin.userData.armL) {
-          te.putin.userData.armL.rotation.x = Math.sin(ft * 12) * 1.1 - 0.8;
-          te.putin.userData.armR.rotation.x = -Math.sin(ft * 12) * 1.1 - 0.8;
+          te.putin.userData.armL.rotation.x = -2.65 + Math.sin(ft * 14) * 0.45;
+          te.putin.userData.armR.rotation.x = -2.65 - Math.sin(ft * 14) * 0.45;
+          te.putin.userData.armL.rotation.z = 0.42;
+          te.putin.userData.armR.rotation.z = -0.42;
+        }
+        if (te.putin.userData.legs) {
+          te.putin.userData.legs[0].rotation.x = Math.sin(ft * 12) * 0.55;
+          te.putin.userData.legs[1].rotation.x = -Math.sin(ft * 12) * 0.55;
+        }
+        te.sparkleTimer = (te.sparkleTimer || 0) - dt;
+        if (te.sparkleTimer <= 0) {
+          te.sparkleTimer = 0.35;
+          const colors = [0xfacc15, 0x38bdf8, 0xef4444, 0x22c55e];
+          for (let i = 0; i < 6; i++) {
+            const sp = new THREE.Mesh(
+              new THREE.BoxGeometry(0.32, 0.32, 0.32),
+              new THREE.MeshBasicMaterial({ color: colors[i % colors.length] })
+            );
+            sp.position.set(
+              te.putin.position.x + (Math.random() - 0.5) * 4.5,
+              1.5 + Math.random() * 4.0,
+              te.putin.position.z + (Math.random() - 0.5) * 4.5
+            );
+            this.scene.add(sp);
+            this.titanEffects.push({ mesh: sp, ttl: 0.45 });
+          }
         }
         if (ft >= 6.5) {
           this.scene.remove(te.putin);
