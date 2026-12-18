@@ -1682,8 +1682,11 @@ export class OpenWorld3D {
 
       const lowBat = d.life <= 3.5;
       d.bob += dt * (lowBat ? 4 : 8);
-      const dx = this.px - d.x;
-      const dz = this.pz - d.z;
+      const titansActive = this.titansEvent && !this.titansEvent.finished;
+      const targetX = titansActive ? this.titansEvent.cx : this.px;
+      const targetZ = titansActive ? this.titansEvent.cz : this.pz;
+      const dx = targetX - d.x;
+      const dz = targetZ - d.z;
       const dist = Math.hypot(dx, dz) || 1;
       const curSpd = lowBat ? d.speed * 0.55 : d.speed;
       d.x += (dx / dist) * curSpd * dt;
@@ -1692,6 +1695,14 @@ export class OpenWorld3D {
       d.mesh.position.set(d.x, d.y, d.z);
       d.mesh.rotation.y = Math.atan2(dx, dz);
       d.mesh.rotation.x = lowBat ? 0.28 : 0;
+
+      if (titansActive && dist < 3.2) {
+        this._spawnExplosionCubes(d.x, d.z, 18);
+        this.scene.remove(d.mesh);
+        this.score += 150;
+        this.cb.onEvent({ kind: "drone_blast", text: "ТИТАНЫ СБИЛИ FPV! +150", boomPos: { x: d.x, y: d.y, z: d.z } });
+        continue;
+      }
       if (lowBat) {
         if (!d.lowBatMats) {
           d.lowBatMats = [];
@@ -1972,6 +1983,26 @@ export class OpenWorld3D {
             this._damageTckVan(v, 2, "САРМАТ СНЁС ТЦК!", 500, "combo");
           }
         }
+        for (let i = this.uhilyanty.length - 1; i >= 0; i--) {
+          const u = this.uhilyanty[i];
+          if (Math.hypot(u.x - s.x, u.z - s.z) <= 18.0) {
+            this._spawnExplosionCubes(u.x, u.z, 12);
+            this.scene.remove(u.mesh);
+            this.uhilyanty.splice(i, 1);
+            this.score += 200;
+            this.uhilyantyScore++;
+            this.sectorProgress.uhilyanty++;
+          }
+        }
+        for (let i = this.drones.length - 1; i >= 0; i--) {
+          const d = this.drones[i];
+          if (Math.hypot(d.x - s.x, d.z - s.z) <= 18.0) {
+            this._spawnExplosionCubes(d.x, d.z, 14);
+            this.scene.remove(d.mesh);
+            this.drones.splice(i, 1);
+            this.score += 150;
+          }
+        }
         if (Math.hypot(this.px - s.x, this.pz - s.z) <= 16.0 && this.py < 1.5) {
           this.hp -= 1;
           this.sootTimer = 2.0;
@@ -2047,7 +2078,9 @@ export class OpenWorld3D {
           if (dist < 3.0) {
             tr.pickedUp = true;
             this.scene.remove(tr.mesh);
-            this.cb.onEvent({ kind: "sarmat_end", text: "ТЦК ЗАБРАЛИ ТРЭВИСА СКОТТА!!" });
+            const loot = Math.random() < 0.45 ? ["chapman", 0x451a03, 0xf59e0b] : Math.random() < 0.5 ? ["droneKey", 0xfacc15, 0x38bdf8] : ["superVest", 0x365314, 0xfacc15];
+            this._spawnSpecialPickup(tr.x, tr.z, loot[0], loot[1], loot[2]);
+            this.cb.onEvent({ kind: "sarmat_end", text: "ТЦК ЗАБРАЛИ ТРЭВИСА! НА КРАТЕРЕ ВЫПАЛ ЛУТ!" });
           }
         }
       } else if (tr.tckBus) {
@@ -2235,9 +2268,12 @@ export class OpenWorld3D {
     this.cb.onEvent({ kind: "titan_start", text: "БИТВА ТИТАНОВ (30с): ПУТИН vs ЗЕЛЕНСКИЙ!" });
   }
 
-  useEmoParty() {
-    if (this.status !== "playing" || !this.inventory.emoParty) return;
-    this.inventory.emoParty--;
+  useEmoParty(durationSec = 60.0, free = false) {
+    if (this.status !== "playing") return;
+    if (!free) {
+      if (!this.inventory.emoParty) return;
+      this.inventory.emoParty--;
+    }
     if (this.partyEvent) {
       this.scene.remove(this.partyEvent.gf);
       this.scene.remove(this.partyEvent.boombox);
@@ -2250,8 +2286,13 @@ export class OpenWorld3D {
     boombox.position.set(this.px + 0.6, 0, this.pz + 1.3);
     this.scene.add(boombox);
 
-    this.partyEvent = { timer: 60.0, gf, boombox, extracting: false, tckBus: null };
-    this.cb.onEvent({ kind: "party_start", text: "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 1 МИНУТА!" });
+    this.partyEvent = { timer: durationSec, gf, boombox, extracting: false, tckBus: null };
+    this.cb.onEvent({
+      kind: "party_start",
+      text: durationSec <= 20
+        ? `ГРЯЗНУЛЬКА СПАСЕНА! ПЕРЕДЫШКА ${Math.round(durationSec)}с ПОД МЭДКИД!`
+        : "ГРЯЗНУЛЬКА + МЭДКИД ДИНАСТИЯ! ФЛЕКС 1 МИНУТА!",
+    });
 
     // Секрет: если во время Битвы Титанов включить тусу — анимация победы Зеленского, затем Путин лёжа жмёт Красную Кнопку!
     if (this.titansEvent && !this.titansEvent.finished) {
@@ -2355,6 +2396,26 @@ export class OpenWorld3D {
           bolt.rotation.z = (Math.random() - 0.5) * 0.3;
           this.scene.add(bolt);
           this.titanEffects.push({ mesh: bolt, ttl: 0.22 });
+
+          // Лазеры и молнии задевают ухилянтов и бусики ТЦК рядом с ареной!
+          for (let i = this.uhilyanty.length - 1; i >= 0; i--) {
+            const u = this.uhilyanty[i];
+            if (Math.hypot(u.x - te.cx, u.z - te.cz) < 9.0) {
+              this._spawnExplosionCubes(u.x, u.z, 12);
+              this.scene.remove(u.mesh);
+              this.uhilyanty.splice(i, 1);
+              this.score += 150;
+              this.uhilyantyScore++;
+              this.sectorProgress.uhilyanty++;
+              break;
+            }
+          }
+          for (const v of [...this.tckVans]) {
+            if (Math.hypot(v.x - te.cx, v.z - te.cz) < 8.5) {
+              this._damageTckVan(v, 1, "ТИТАНЫ ЗАДЕЛИ ТЦК!", 400, "combo");
+              break;
+            }
+          }
         }
 
         if (te.timer >= 30.0) {
@@ -2364,9 +2425,17 @@ export class OpenWorld3D {
           this.scene.remove(te.zelensky);
           te.zelensky = null;
           this.score += 1000;
+          this.hp = Math.min(this.maxHp, this.hp + 1);
+          const rewardPool = [
+            ["chapman", "ЧАПМАН"],
+            ["superVest", "СУПЕР-БРОНИК"],
+            ["droneKey", "КЛЮЧ FPV"],
+          ];
+          const [rKey, rLabel] = rewardPool[Math.floor(Math.random() * rewardPool.length)];
+          this.inventory[rKey]++;
           this.cb.onEvent({
             kind: "titan_end",
-            text: "ПУТИН ПОБЕДИЛ! I'M STRONGER, I'M SMARTER, I'M BETTER! +1000",
+            text: `ПУТИН ПОБЕДИЛ! +1000, +1 HP И +1 ${rLabel}!`,
             boomPos: { x: te.cx + 5.5, y: 3.0, z: te.cz },
           });
           this.cb.onEvent({ kind: "putin_win", text: "" });
@@ -2685,13 +2754,13 @@ export class OpenWorld3D {
     this.rescueEvent = null;
     this.score += 1000;
     this.hp = Math.min(this.maxHp, this.hp + 1);
-    this.inventory.emoParty++;
     this._spawnExplosionCubes(x, z, 36);
     this.cb.onEvent({
       kind: "heal",
-      text: "ГРЯЗНУЛЬКА СПАСЕНА! +1000 ОЧКОВ, +1 HP И +1 ТУСА [P]!",
+      text: "ГРЯЗНУЛЬКА СПАСЕНА! +1000 ОЧКОВ, +1 HP И ТУСА НА 15с!",
       boomPos: { x, y: 1.0, z },
     });
+    this.useEmoParty(15.0, true);
   }
 
   _emitHud() {
