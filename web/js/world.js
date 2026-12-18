@@ -545,6 +545,12 @@ export class OpenWorld3D {
       this.scene.remove(this.travisEvent.mesh);
       if (this.travisEvent.tckBus) this.scene.remove(this.travisEvent.tckBus.mesh);
     }
+    if (this.evacBeacon) {
+      this.scene.remove(this.evacBeacon.group);
+    }
+    if (this.rescueEvent?.gfMesh) {
+      this.scene.remove(this.rescueEvent.gfMesh);
+    }
     if (this.particles) this.particles.forEach((p) => this.scene.remove(p.mesh));
     if (this.mines) this.mines.forEach((m) => this.scene.remove(m.mesh));
 
@@ -601,6 +607,11 @@ export class OpenWorld3D {
     this.biteCooldown = 0;
     this.uhilyantPhraseCooldown = 0;
     this.tckPhraseCooldown = 0;
+    this.nextRescueScore = 2000;
+    this.rescueEvent = null;
+    this.evacBeacon = null;
+    this.sector = 1;
+    this._initSector(1);
     this.holdingDefuse = false;
     this.defuseProgress = 0;
     this.defuseTarget = null;
@@ -653,36 +664,31 @@ export class OpenWorld3D {
       } else if (r2 >= 0.070 && r2 < 0.082) {
         // Противотанковая мина ТМ-62 (~1.2%)
         this._spawnMineEntity(gx + (r1 - 0.5) * 0.3, gz + (r2 - 0.5) * 0.3, "antitank");
-      } else if (r2 >= 0.082 && r2 < 0.0832) {
-        // Очень редкий пульт запуска Сармата (~0.12%)
+      } else if (r2 >= 0.082 && r2 < 0.0824) {
+        // Очень редкий пульт запуска Сармата (~0.04%)
         const rm = this._buildSarmatRemoteMesh();
         rm.position.set(gx, 0, gz);
         this.scene.add(rm);
         this.sarmatRemotes.push({ x: gx, z: gz, mesh: rm, active: true });
-      } else if (r2 >= 0.087 && r2 < 0.0885) {
-        // Очень редкая антенна РЭБ (~0.15%)
+      } else if (r2 >= 0.087 && r2 < 0.0878) {
+        // Антенна РЭБ (~0.08%)
         const am = this._buildRebAntennaMesh();
         am.position.set(gx, 0, gz);
         this.scene.add(am);
         this.rebAntennas.push({ x: gx, z: gz, mesh: am, active: true });
-      } else if (r2 >= 0.090 && r2 < 0.0915) {
-        // Низкий шанс спавна редких предметов по карте (~0.15%)
+      } else if (r2 >= 0.090 && r2 < 0.0910) {
+        // Сбалансированный шанс спавна полезных предметов (~0.10%)
         const roll = hash2D(this.seed + 333, gx, gz);
-        if (roll < 0.16) {
+        if (roll < 0.25) {
           this._spawnSpecialPickup(gx, gz, "chapman", 0x451a03, 0xf59e0b);
-        } else if (roll < 0.32) {
-          this._spawnSpecialPickup(gx, gz, "superVest", 0x365314, 0xfacc15);
         } else if (roll < 0.50) {
+          this._spawnSpecialPickup(gx, gz, "superVest", 0x365314, 0xfacc15);
+        } else if (roll < 0.78) {
           this._spawnSpecialPickup(gx, gz, "droneKey", 0xfacc15, 0x38bdf8);
-        } else if (roll < 0.68) {
+        } else if (roll < 0.90) {
           this._spawnSpecialPickup(gx, gz, "titans", 0x7e22ce, 0xef4444);
-        } else if (roll < 0.85) {
-          this._spawnSpecialPickup(gx, gz, "emoParty", 0xec4899, 0xa855f7);
         } else {
-          const rm = this._buildSarmatRemoteMesh();
-          rm.position.set(gx, 0, gz);
-          this.scene.add(rm);
-          this.sarmatRemotes.push({ x: gx, z: gz, mesh: rm, active: true });
+          this._spawnSpecialPickup(gx, gz, "emoParty", 0xec4899, 0xa855f7);
         }
       } else if (r2 > 0.975) {
         hasBone = true;
@@ -940,6 +946,7 @@ export class OpenWorld3D {
       u.mesh.position.y = 0.22;
       this.score += 300;
       this.uhilyantyScore++;
+      this.sectorProgress.uhilyanty++;
       const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
       const phrase = memes[Math.floor(Math.random() * memes.length)];
       this.cb.onEvent({ kind: "bark", text: `${phrase} — ТЦК УЖЕ ЕДУТ! +300` });
@@ -969,6 +976,7 @@ export class OpenWorld3D {
     m.active = false;
     this.scene.remove(m.mesh);
     this.minesDefused++;
+    this.sectorProgress.mines++;
     const pts = m.kind === "antitank" ? 150 : 100;
     this.score += pts;
     const name = m.kind === "antitank" ? "ПРОТИВОТАНКОВАЯ" : "ЛЕПЕСТОК";
@@ -991,7 +999,14 @@ export class OpenWorld3D {
     const m = this._findNearestMine(2.5);
     if (!m) return;
     if (m.kind === "antitank") {
-      this.cb.onEvent({ kind: "bark", text: "ПТ-МИНА ТЯЖЁЛАЯ ДЛЯ ЗУБОВ!" });
+      // Толкаем тяжёлую ПТ-мину лапами вперёд на дорогу!
+      const fx = -Math.sin(this.camYaw);
+      const fz = -Math.cos(this.camYaw);
+      m.placedByPatron = true;
+      m.vx = fx * 9.5;
+      m.vz = fz * 9.5;
+      m.slideTimer = 0.45;
+      this.cb.onEvent({ kind: "bark", text: "ПИНАЕМ ПТ-МИНУ НА ДОРОГУ!" });
       return;
     }
     m.active = false;
@@ -1027,8 +1042,44 @@ export class OpenWorld3D {
       yaw: dir,
       speed: 3.4 + Math.random() * 1.2,
       turnTimer: 3.0 + Math.random() * 3.0,
+      hp: 2,
+      maxHp: 2,
+      isKidnapper: false,
       mesh,
     });
+  }
+
+  _damageTckVan(v, dmg, reasonText, pts = 500, soundKind = "combo") {
+    if (!v || !this.tckVans.includes(v)) return false;
+    v.hp -= dmg;
+    if (v.hp > 0) {
+      this._spawnExplosionCubes(v.x, v.z, 12);
+      this.cb.onEvent({
+        kind: "explosion",
+        text: `${reasonText} (${v.hp.toFixed(1)}/${v.maxHp} HP)`,
+        boomPos: { x: v.x, y: 0.7, z: v.z },
+      });
+      return false;
+    }
+
+    this.tckBlown++;
+    this.sectorProgress.tck++;
+    this.score += pts;
+    this._spawnExplosionCubes(v.x, v.z, 32);
+    this.scene.remove(v.mesh);
+    const idx = this.tckVans.indexOf(v);
+    if (idx !== -1) this.tckVans.splice(idx, 1);
+
+    if (v.isKidnapper && this.rescueEvent) {
+      this._completeGryaznulkaRescue(v.x, v.z);
+    } else {
+      this.cb.onEvent({
+        kind: soundKind,
+        text: `${reasonText} +${pts}`,
+        boomPos: { x: v.x, y: 0.9, z: v.z },
+      });
+    }
+    return true;
   }
 
   update(dt) {
@@ -1111,6 +1162,22 @@ export class OpenWorld3D {
         }
       }
 
+      // Движение пнутых ПТ-мин по земле
+      for (const m of this.mines) {
+        if (m.active && m.slideTimer > 0) {
+          m.slideTimer = Math.max(0, m.slideTimer - dt);
+          const nx = m.x + m.vx * dt;
+          const nz = m.z + m.vz * dt;
+          if (!this.getTile(Math.round(nx), Math.round(nz)).prop) {
+            m.x = nx;
+            m.z = nz;
+          } else {
+            m.slideTimer = 0;
+          }
+          m.mesh.position.set(m.x, m.slideTimer > 0 ? 0.05 + Math.sin(m.slideTimer * 18) * 0.08 : 0, m.z);
+        }
+      }
+
       this._syncVisibleTiles(Math.round(this.px), Math.round(this.pz));
       this._checkPickupsAndMines();
       this._updateTckVans(dt);
@@ -1120,6 +1187,8 @@ export class OpenWorld3D {
       this._updateSarmatAndTravis(dt);
       this._updateBullets(dt);
       this._updateTitansAndParty(dt);
+      this._updateRescueGryaznulka(dt);
+      this._updateSectorAndEvac(dt);
 
       // Подсветка ближайшей мины (лепесток или ПТ-мина) и задержка разминирования
       const near = this._findNearestMine(2.5);
@@ -1281,7 +1350,14 @@ export class OpenWorld3D {
       }
       v.mesh.position.y = 0;
 
-      if (v.targetUhilyant && this.uhilyanty.includes(v.targetUhilyant)) {
+      if (v.isKidnapper) {
+        // Конвой с Грязнулькой уходит прочь от Патрона!
+        const dx = v.x - this.px;
+        const dz = v.z - this.pz;
+        v.yaw = Math.atan2(dx, dz);
+        v.x += Math.sin(v.yaw) * v.speed * dt;
+        v.z += Math.cos(v.yaw) * v.speed * dt;
+      } else if (v.targetUhilyant && this.uhilyanty.includes(v.targetUhilyant)) {
         const u = v.targetUhilyant;
         const dx = u.x - v.x;
         const dz = u.z - v.z;
@@ -1309,17 +1385,18 @@ export class OpenWorld3D {
         );
       }
 
-      // Машина ТЦК взрывается ТОЛЬКО на минах, которые Патрон подержал в зубах и подложил!
+      // Машина ТЦК взрывается от ПТ-мины (сразу) или лепестка из зубов (-1 HP, пол-хп)
       let blown = false;
       for (const m of this.mines) {
         if (!m.active || !m.placedByPatron) continue;
         if (Math.hypot(m.x - v.x, m.z - v.z) < 1.35) {
-          blown = true;
-          this.tckBlown++;
-          this.score += 500;
-          this._explodeMine(m, "combo", "ТЦК ПОДОРВАЛСЯ НА ТВОЕЙ МИНЕ! +500");
-          this._spawnExplosionCubes(v.x, v.z, 32);
-          this.scene.remove(v.mesh);
+          m.active = false;
+          this.scene.remove(m.mesh);
+          if (m.kind === "antitank") {
+            blown = this._damageTckVan(v, 2, "ПТ-МИНА РАЗНЕСЛА ТЦК!", 500, "combo");
+          } else {
+            blown = this._damageTckVan(v, 1, "ЛЕПЕСТОК ПОДБИЛ ТЦК!", 500, "explosion");
+          }
           break;
         }
       }
@@ -1540,22 +1617,15 @@ export class OpenWorld3D {
 
       // Если дрон врезался в бусик ТЦК -> оба взрываются!
       let hitVan = false;
-      for (let i = 0; i < this.tckVans.length; i++) {
-        const v = this.tckVans[i];
+      for (const v of [...this.tckVans]) {
         if (Math.hypot(d.x - v.x, d.z - v.z) < 1.3) {
           hitVan = true;
-          this.tckBlown++;
-          this.score += 400;
-          this._spawnExplosionCubes(v.x, v.z, 28);
-          this.scene.remove(v.mesh);
-          this.tckVans.splice(i, 1);
           this.scene.remove(d.mesh);
-          this.cb.onEvent({ kind: "drone_mine", text: "FPV ВЛЕТЕЛ В ТЦК! +400", boom: true });
+          this._damageTckVan(v, 2, "FPV ВЛЕТЕЛ В ТЦК!", 400, "drone_mine");
           break;
         }
       }
       if (hitVan) {
-        this.cb.onEvent({ kind: "drone_mine", text: "FPV ВЛЕТЕЛ В ТЦК! +400", boomPos: { x: d.x, y: d.y, z: d.z } });
         continue;
       }
 
@@ -1624,6 +1694,11 @@ export class OpenWorld3D {
           this.cb.onEvent({ kind: "grad", text: "НАКРЫЛО ГРАДОМ! -1 HP", boomPos: { x: g.x, y: 0.6, z: g.z } });
         } else {
           this.cb.onEvent({ kind: "grad", text: "", boomPos: { x: g.x, y: 0.6, z: g.z } });
+        }
+        for (const v of [...this.tckVans]) {
+          if (Math.hypot(v.x - g.x, v.z - g.z) < 2.6) {
+            this._damageTckVan(v, 2, "ГРАД НАКРЫЛ ТЦК!", 450, "grad");
+          }
         }
         continue;
       }
@@ -1792,7 +1867,13 @@ export class OpenWorld3D {
             m.active = false;
             this.scene.remove(m.mesh);
             this.minesDefused++;
+            this.sectorProgress.mines++;
             this.score += 100;
+          }
+        }
+        for (const v of [...this.tckVans]) {
+          if (Math.hypot(v.x - s.x, v.z - s.z) <= 18.0) {
+            this._damageTckVan(v, 2, "САРМАТ СНЁС ТЦК!", 500, "combo");
           }
         }
         if (Math.hypot(this.px - s.x, this.pz - s.z) <= 16.0 && this.py < 1.5) {
@@ -1990,11 +2071,21 @@ export class OpenWorld3D {
           hit = true;
           this.score += 200;
           this.uhilyantyScore++;
+          this.sectorProgress.uhilyanty++;
           this._spawnExplosionCubes(u.x, u.z, 12);
           this.scene.remove(u.mesh);
           this.uhilyanty.splice(i, 1);
           this.cb.onEvent({ kind: "explosion", text: "УХИЛЯНТ СБИТ С ДРОНА! +200", boomPos: { x: u.x, y: 0.6, z: u.z } });
           break;
+        }
+      }
+      if (!hit) {
+        for (const v of [...this.tckVans]) {
+          if (Math.hypot(b.x - v.x, b.z - v.z) < 1.35) {
+            hit = true;
+            this._damageTckVan(v, 0.5, "ПУЛЕМЁТ FPV ПОДБИЛ ТЦК!", 500, "combo");
+            break;
+          }
         }
       }
       if (!hit) {
@@ -2337,6 +2428,165 @@ export class OpenWorld3D {
     };
   }
 
+  _initSector(sectorNum) {
+    this.sector = sectorNum;
+    this.sectorGoals = {
+      mines: 8 + (sectorNum - 1) * 4,
+      uhilyanty: 2 + (sectorNum - 1),
+      tck: 1 + Math.floor(sectorNum / 2),
+    };
+    this.sectorProgress = { mines: 0, uhilyanty: 0, tck: 0 };
+    if (this.evacBeacon) {
+      this.scene.remove(this.evacBeacon.group);
+      this.evacBeacon = null;
+    }
+  }
+
+  _spawnEvacBeacon(distRange = 22, timerSec = 35.0) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = distRange + Math.random() * 6;
+    const bx = this.px + Math.cos(ang) * dist;
+    const bz = this.pz + Math.sin(ang) * dist;
+
+    const group = new THREE.Group();
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.9, 2.1, 0.2, 20),
+      new THREE.MeshLambertMaterial({ color: 0x16a34a })
+    );
+    pad.position.y = 0.1;
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.9, 18, 16),
+      new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.42 })
+    );
+    beam.position.y = 9.0;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.7, 2.3, 24),
+      new THREE.MeshBasicMaterial({ color: 0x86efac, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.25;
+    group.add(pad, beam, ring);
+    group.position.set(bx, 0, bz);
+    this.scene.add(group);
+
+    this.evacBeacon = { x: bx, z: bz, timer: timerSec, group, ring };
+  }
+
+  _updateSectorAndEvac(dt) {
+    const g = this.sectorGoals;
+    const p = this.sectorProgress;
+    const allDone = p.mines >= g.mines && p.uhilyanty >= g.uhilyanty && p.tck >= g.tck;
+
+    if (allDone && !this.evacBeacon && !this.rescueEvent) {
+      this._spawnEvacBeacon(22, 35.0);
+      this.cb.onEvent({
+        kind: "bark",
+        text: `СЕКТОР ${this.sector} ЗАЧИЩЕН! БЕГИ К ЗЕЛЁНОМУ МАЯКУ ЭВАКУАЦИИ (35с)!`,
+      });
+    }
+
+    if (this.evacBeacon) {
+      const eb = this.evacBeacon;
+      eb.timer -= dt;
+      eb.ring.rotation.z += dt * 3.0;
+      const dist = Math.hypot(this.px - eb.x, this.pz - eb.z);
+      if (dist < 2.3) {
+        const nextSec = this.sector + 1;
+        this.score += 1000;
+        this.hp = Math.min(this.maxHp, this.hp + 1);
+        this._initSector(nextSec);
+        this.cb.onEvent({
+          kind: "heal",
+          text: `ЭВАКУАЦИЯ УСПЕШНА! ПЕРЕХОД В СЕКТОР ${nextSec}! +1000 ОЧКОВ, +1 HP`,
+        });
+        return;
+      }
+      if (eb.timer <= 0) {
+        this.scene.remove(eb.group);
+        this.evacBeacon = null;
+        this._spawnEvacBeacon(18, 25.0);
+        this._spawnDrone();
+        this.cb.onEvent({ kind: "scream", text: "ЭВАКУАЦИЯ СОРВАЛАСЬ! НОВЫЙ МАЯК + ДРОНЫ!" });
+      }
+    }
+  }
+
+  _updateRescueGryaznulka(dt) {
+    if (!this.rescueEvent && !this.partyEvent && !this.evacBeacon && this.score >= this.nextRescueScore) {
+      this.nextRescueScore += 3000;
+      const ang = Math.random() * Math.PI * 2;
+      const sx = this.px + Math.cos(ang) * 13;
+      const sz = this.pz + Math.sin(ang) * 13;
+
+      const mesh = this._buildTckVanMesh();
+      if (mesh.userData.beacon) {
+        mesh.userData.beacon.material.color.setHex(0xec4899);
+      }
+      const gfMini = this._buildPatronMesh(0x18181b, 0xf472b6);
+      gfMini.scale.setScalar(0.85);
+      gfMini.position.set(0, 1.45, -0.35);
+      mesh.add(gfMini);
+      mesh.position.set(sx, 0, sz);
+      this.scene.add(mesh);
+
+      const van = {
+        x: sx,
+        z: sz,
+        yaw: ang,
+        speed: 4.8,
+        turnTimer: 99,
+        hp: 2,
+        maxHp: 2,
+        isKidnapper: true,
+        mesh,
+      };
+      this.tckVans.push(van);
+      this.rescueEvent = { van, timer: 45.0 };
+
+      // Гарантированный инструмент на пути погони (ПТ-мина + шанс на ключ FPV)
+      const toolX = this.px + Math.cos(ang) * 5.5;
+      const toolZ = this.pz + Math.sin(ang) * 5.5;
+      this._spawnMineEntity(toolX, toolZ, "antitank");
+      if (this.inventory.droneKey <= 0) {
+        this._spawnSpecialPickup(toolX + 1.5, toolZ + 1.5, "droneKey", 0xfacc15, 0x38bdf8);
+      }
+
+      this.cb.onEvent({
+        kind: "scream",
+        text: "ТРЕВОГА! ТЦК ПОХИТИЛИ ГРЯЗНУЛЬКУ! 45с ЧТОБЫ ПОДБИТЬ БУСИК!",
+      });
+    }
+
+    if (this.rescueEvent) {
+      const re = this.rescueEvent;
+      re.timer -= dt;
+      if (!this.tckVans.includes(re.van)) {
+        this.rescueEvent = null;
+        return;
+      }
+      if (re.timer <= 0) {
+        this.scene.remove(re.van.mesh);
+        const idx = this.tckVans.indexOf(re.van);
+        if (idx !== -1) this.tckVans.splice(idx, 1);
+        this.rescueEvent = null;
+        this.cb.onEvent({ kind: "lose", text: "ТЦК УВЕЗЛИ ГРЯЗНУЛЬКУ..." });
+      }
+    }
+  }
+
+  _completeGryaznulkaRescue(x, z) {
+    this.rescueEvent = null;
+    this.score += 1000;
+    this.hp = Math.min(this.maxHp, this.hp + 1);
+    this.inventory.emoParty++;
+    this._spawnExplosionCubes(x, z, 36);
+    this.cb.onEvent({
+      kind: "heal",
+      text: "ГРЯЗНУЛЬКА СПАСЕНА! +1000 ОЧКОВ, +1 HP И +1 ТУСА [P]!",
+      boomPos: { x, y: 1.0, z },
+    });
+  }
+
   _emitHud() {
     this.cb.onHud({
       hp: this.hp,
@@ -2355,6 +2605,21 @@ export class OpenWorld3D {
       partyTimer: this.partyEvent && !this.partyEvent.extracting ? this.partyEvent.timer : 0,
       titansTimer: this.titansEvent && !this.titansEvent.finished ? Math.max(0, 60 - this.titansEvent.timer) : 0,
       sarmatDelay: this.sarmatStrike ? this.sarmatStrike.delay : 0,
+      sector: this.sector,
+      sectorGoals: this.sectorGoals,
+      sectorProgress: this.sectorProgress,
+      evac: this.evacBeacon
+        ? {
+            timer: this.evacBeacon.timer,
+            dist: Math.round(Math.hypot(this.px - this.evacBeacon.x, this.pz - this.evacBeacon.z)),
+          }
+        : null,
+      rescue: this.rescueEvent
+        ? {
+            timer: this.rescueEvent.timer,
+            dist: Math.round(Math.hypot(this.px - this.rescueEvent.van.x, this.pz - this.rescueEvent.van.z)),
+          }
+        : null,
       inventory: this.inventory,
       cameraMode: this.cameraMode,
     });

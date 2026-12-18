@@ -38,6 +38,13 @@ const invVest = document.getElementById("inv-vest");
 const invDrone = document.getElementById("inv-drone");
 const invTitans = document.getElementById("inv-titans");
 const invParty = document.getElementById("inv-party");
+const missionPanel = document.getElementById("mission-panel");
+const mpTitle = document.getElementById("mp-title");
+const mpMines = document.getElementById("mp-mines");
+const mpUhil = document.getElementById("mp-uhil");
+const mpTck = document.getElementById("mp-tck");
+const mpEvac = document.getElementById("mp-evac");
+const rescueBanner = document.getElementById("rescue-banner");
 const actionPrompt = document.getElementById("action-prompt");
 const crosshair = document.getElementById("crosshair");
 const floatLayer = document.getElementById("float-layer");
@@ -104,17 +111,42 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
       defuseWrap.style.display = "none";
     }
 
+    if (state.sectorGoals && state.sectorProgress) {
+      mpTitle.textContent = `СЕКТОР ${state.sector || 1}`;
+      const setGoal = (el, label, cur, goal) => {
+        const done = cur >= goal;
+        el.textContent = `${done ? "✓ " : ""}${label}: ${Math.min(cur, goal)}/${goal}`;
+        el.classList.toggle("mp-done", done);
+      };
+      setGoal(mpMines, "Мины", state.sectorProgress.mines, state.sectorGoals.mines);
+      setGoal(mpUhil, "Ухилянты", state.sectorProgress.uhilyanty, state.sectorGoals.uhilyanty);
+      setGoal(mpTck, "ТЦК", state.sectorProgress.tck, state.sectorGoals.tck);
+      if (state.evac) {
+        mpEvac.style.display = "block";
+        mpEvac.textContent = `🚁 ЭВАКУАЦИЯ: ${Math.ceil(state.evac.timer)}с (${state.evac.dist}м)`;
+      } else {
+        mpEvac.style.display = "none";
+      }
+    }
+
+    if (state.rescue) {
+      rescueBanner.style.display = "block";
+      rescueBanner.textContent = `🩷 СПАСИ ГРЯЗНУЛЬКУ! ПОДБЕЙ БУСИК ТЦК: ${Math.ceil(state.rescue.timer)}с (${state.rescue.dist}м)`;
+    } else {
+      rescueBanner.style.display = "none";
+    }
+
     if (state.nearUhilyant) {
       actionPrompt.textContent = "[E / ЛКМ] Куснуть ухилянта (3 укуса = орёт, 5 = падает!)";
       actionPrompt.style.display = "block";
     } else if (state.carrying) {
-      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить на землю";
+      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить под ТЦК (-1 HP)";
       actionPrompt.style.display = "block";
     } else if (state.nearMine) {
       const pts = state.nearMine === "antitank" ? "+150" : "+100";
       const label = state.nearMine === "antitank" ? "ПТ-мину" : "Лепесток";
-      actionPrompt.textContent = `Зажать [E / ЛКМ] Разминировать ${label} (${pts})` +
-        (state.nearMine === "lepestok" ? "  |  [G / ПКМ] Взять в зубы" : "");
+      const gHint = state.nearMine === "antitank" ? "  |  [G / ПКМ] Пнуть на дорогу!" : "  |  [G / ПКМ] Взять в зубы";
+      actionPrompt.textContent = `Зажать [E / ЛКМ] Разминировать ${label} (${pts})${gHint}`;
       actionPrompt.style.display = "block";
     } else {
       actionPrompt.style.display = "none";
@@ -154,6 +186,7 @@ function startGame() {
   menuScreen.style.display = "none";
   hud.style.display = "flex";
   invBar.style.display = "flex";
+  missionPanel.style.display = "flex";
   hintBar.style.display = "block";
   document.getElementById("modal-gameover").style.display = "none";
   world.resetWorld();
@@ -172,6 +205,8 @@ function showMenu() {
   if (document.pointerLockElement) document.exitPointerLock();
   hud.style.display = "none";
   invBar.style.display = "none";
+  missionPanel.style.display = "none";
+  rescueBanner.style.display = "none";
   hintBar.style.display = "none";
   document.getElementById("modal-gameover").style.display = "none";
   menuScreen.style.display = "flex";
