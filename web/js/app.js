@@ -139,8 +139,11 @@ const world = new OpenWorld3D(document.getElementById("gl-canvas"), {
     if (state.nearUhilyant) {
       actionPrompt.textContent = "[E / ЛКМ] Куснуть ухилянта (3 укуса = орёт, 5 = падает!)";
       actionPrompt.style.display = "block";
+    } else if (state.nearTckBites !== null && state.nearTckBites !== undefined && state.nearTckBites < 3) {
+      actionPrompt.textContent = `[E / ЛКМ] Прокусить шину ТЦК (${state.nearTckBites}/3 — на 3-м встанет!)`;
+      actionPrompt.style.display = "block";
     } else if (state.carrying) {
-      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — положить под ТЦК (-1 HP)";
+      actionPrompt.textContent = "В зубах ЛЕПЕСТОК! [G / ПКМ] — выплюнуть вперёд под ТЦК (-1 HP)";
       actionPrompt.style.display = "block";
     } else if (state.nearMine) {
       const pts = state.nearMine === "antitank" ? "+150" : "+100";
