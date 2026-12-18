@@ -30,6 +30,7 @@ const hudStats = document.getElementById("hud-stats");
 const hudChoke = document.getElementById("hud-choke");
 const hudSarmat = document.getElementById("hud-sarmat");
 const hudCam = document.getElementById("hud-cam");
+const hudLock = document.getElementById("hud-lock");
 const hudMute = document.getElementById("hud-mute");
 const invBar = document.getElementById("inv-bar");
 const invSarmat = document.getElementById("inv-sarmat");
@@ -220,6 +221,14 @@ function toggleMute() {
   hudMute.textContent = m ? "Звук: ВЫКЛ" : "Звук: ВКЛ";
   hudMute.style.background = m ? "#4b5563" : "#1e3a5f";
 }
+
+hudLock.onclick = () => world.togglePointerLock();
+document.addEventListener("pointerlockchange", () => {
+  const locked = document.pointerLockElement === document.getElementById("gl-canvas");
+  hudLock.textContent = locked ? "🔒 Курсор (Shift)" : "🔓 Курсор (Shift)";
+  hudLock.style.background = locked ? "#166534" : "#364239";
+  crosshair.style.display = world.running && (locked || selectedCamMode === "first") ? "block" : "none";
+});
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) {

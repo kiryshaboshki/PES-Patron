@@ -92,7 +92,7 @@ export class SoundManager {
 
   playTitanTrack() {
     if (this.muted) return;
-    this.titanAudio.currentTime = 30;
+    this.titanAudio.currentTime = 50;
     this.titanAudio.volume = this.volConcert;
     this.titanAudio.play().catch(() => {});
   }

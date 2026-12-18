@@ -835,6 +835,9 @@ export class OpenWorld3D {
         this.chokeParty();
       } else if (e.code === "KeyV") {
         this.toggleCameraMode();
+      } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        e.preventDefault();
+        this.togglePointerLock();
       } else if (e.code === "KeyB") {
         this.cb.onEvent({ kind: "bark", text: "ГАВ!" });
       } else if (e.code === "KeyR" && this.status === "lost") {
@@ -892,6 +895,15 @@ export class OpenWorld3D {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
+  }
+
+  togglePointerLock() {
+    if (!this.running) return;
+    if (document.pointerLockElement === this.canvas) {
+      document.exitPointerLock();
+    } else if (this.canvas.requestPointerLock) {
+      this.canvas.requestPointerLock();
+    }
   }
 
   jump() {
@@ -982,7 +994,10 @@ export class OpenWorld3D {
       u.mesh.position.y = 0.22;
       this.score += 300;
       this.uhilyantyScore++;
-      this.sectorProgress.uhilyanty++;
+      if (!u.countedForSector) {
+        u.countedForSector = true;
+        this.sectorProgress.uhilyanty++;
+      }
       const memes = ["КОЧ-КОЧ ГОЛДА!!", "ТАНЦУЙ ПАНТЕРА!!", "УБЕРИ ТЕЛЕФОН!!"];
       const phrase = memes[Math.floor(Math.random() * memes.length)];
       this.cb.onEvent({ kind: "bark", text: `${phrase} — ТЦК УЖЕ ЕДУТ! +300` });
@@ -1565,6 +1580,10 @@ export class OpenWorld3D {
           hitMine = true;
           this.score += 400;
           this.uhilyantyScore++;
+          if (!u.countedForSector) {
+            u.countedForSector = true;
+            this.sectorProgress.uhilyanty++;
+          }
           this.scene.remove(u.mesh);
           this._explodeMine(m, "explosion", "УХИЛЯНТ ПОДОРВАЛСЯ НА ТВОЕЙ МИНЕ! +400");
           break;
@@ -1580,6 +1599,10 @@ export class OpenWorld3D {
           v.targetUhilyant = null; // Сбросить цель, чтобы бусик не крутился на месте!
           this.score += 350;
           this.uhilyantyScore++;
+          if (!u.countedForSector) {
+            u.countedForSector = true;
+            this.sectorProgress.uhilyanty++;
+          }
           this.scene.remove(u.mesh);
           this.cb.onEvent({ kind: "bark", text: "УХИЛЯНТ СДАН В ТЦК! +350" });
           break;
